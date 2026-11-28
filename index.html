@@ -36,8 +36,9 @@
   --accent:#2b5a86; --accent-ink:#24486b; --accent-soft:rgba(43,90,134,.09);
   --exp:#a8382d; --inc:#2f7550; --warn:#b07b33; --warn-ink:#8a5a1e;
   --head-bg:rgba(247,244,238,.94);
-  --tab-bg:rgba(253,251,247,.74); --tab-brd:rgba(31,27,22,.12);
-  --tab-shadow:0 10px 30px rgba(31,27,22,.14),inset 0 1px 0 rgba(255,255,255,.7);
+  --tab-bg:rgba(253,251,247,.62); --tab-brd:rgba(31,27,22,.12);
+  --tab-shadow:0 10px 30px rgba(31,27,22,.16),inset 0 1px 0 rgba(255,255,255,.8);
+  --tab-highlight:rgba(255,255,255,.9); --tab-sheen:rgba(255,255,255,.12);
   --on-accent:#fbf9f4;
 }
 html[data-theme="dark"]{
@@ -48,8 +49,9 @@ html[data-theme="dark"]{
   --accent:#22c7a3; --accent-ink:#68e0c4; --accent-soft:rgba(34,199,163,.13);
   --exp:#ff8279; --inc:#54d6a1; --warn:#dfb15c; --warn-ink:#ecc985;
   --head-bg:rgba(9,16,14,.76);
-  --tab-bg:rgba(18,29,25,.62); --tab-brd:rgba(255,255,255,.10);
-  --tab-shadow:0 14px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.05);
+  --tab-bg:rgba(18,29,25,.50); --tab-brd:rgba(255,255,255,.13);
+  --tab-shadow:0 14px 40px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.10);
+  --tab-highlight:rgba(255,255,255,.34); --tab-sheen:rgba(255,255,255,.08);
   --on-accent:#05241c;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -350,7 +352,16 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
   padding:7px 8px;
   display:grid;grid-template-columns:repeat(5,1fr);align-items:center;
 }
+.tabbar::before{
+  content:'';position:absolute;left:22px;right:22px;top:0;height:1px;pointer-events:none;z-index:0;
+  background:linear-gradient(90deg,transparent,var(--tab-highlight) 32%,var(--tab-highlight) 68%,transparent);
+}
+.tabbar::after{
+  content:'';position:absolute;inset:0;border-radius:30px;pointer-events:none;z-index:0;
+  background:linear-gradient(180deg,var(--tab-sheen),rgba(255,255,255,0) 42%);
+}
 .tabbar button{
+  position:relative;z-index:1;
   border:0;background:transparent;font:inherit;color:var(--muted);font-size:11px;
   display:flex;flex-direction:column;align-items:center;gap:3px;height:50px;justify-content:center;cursor:pointer;
   border-radius:15px;transition:color .18s ease,background .18s ease
