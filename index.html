@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T19:53:22Z">
+<meta name="xz-build" content="2026-11-28T20:04:41Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1317,7 +1317,7 @@ const CATS_EXP = ['餐饮','交通','购物','汽车','居家','娱乐','医疗'
 const DEFAULT_ACCOUNTS = ['微信钱包','支付宝','花呗','余额宝','工商银行信用卡','工商银行储蓄卡','建设银行信用卡','建设银行储蓄卡','零钱通','现金','其他'];
 let TAXO = null;
 let MG_KIND = 'expense';
-let MG_OPEN = { cat: false, acct: false };
+let MG_OPEN = { cat: false, acct: false, data: false, sync: false };
 let MG_FOCUS_CI = -1;
 let MG_FOCUS_SUB = null;
 
@@ -1336,6 +1336,20 @@ function ensureTaxo(){
   XZ.taxonomy.cats.forEach(c => {
     if (!CAT_COLOR[c.name]) CAT_COLOR[c.name] = c.color || '#8c8578';
   });
+  const catMap = new Map(XZ.taxonomy.cats.map(c => [c.name, c]));
+  let addedSub = false;
+  (XZ.records || []).forEach(r => {
+    if (!r || !r[5] || r[5] === r[4]) return;
+    const cat = catMap.get(r[4]);
+    if (!cat) return;
+    cat.subs = cat.subs || [];
+    const hidden = Array.isArray(cat.hiddenSubs) ? cat.hiddenSubs : [];
+    if (!cat.subs.includes(r[5]) && !hidden.includes(r[5])) {
+      cat.subs.push(r[5]);
+      addedSub = true;
+    }
+  });
+  if (addedSub) XZ.taxonomy.updatedAt = Date.now();
   if (!Array.isArray(XZ.accounts) || !XZ.accounts.length || !Number(XZ.accountsUpdatedAt)) {
     const used = [];
     (XZ.records || []).forEach(r => { if (r && r[6]) used.push(r[6]); });
@@ -1377,6 +1391,8 @@ function mgRenameSub(cat, si, next){
   if (!name || name === old) return false;
   if (cat.subs.some((s, i) => i !== si && s === name)) { toast('这个一级下已经有同名二级了'); return false; }
   cat.subs[si] = name;
+  cat.hiddenSubs = Array.isArray(cat.hiddenSubs) ? cat.hiddenSubs : [];
+  if (old && !cat.hiddenSubs.includes(old)) cat.hiddenSubs.push(old);
   saveMetaLocal();
   return true;
 }
@@ -1508,7 +1524,7 @@ function renderMeta(){
   if (S.view === 'home') el.textContent = monthLabel(m) + ' · ' + recs.length + ' 笔';
   else if (S.view === 'list') el.textContent = monthLabel(m) + ' · ' + recs.length + ' 笔';
   else if (S.view === 'subs') el.textContent = XZ.subs.length + ' 个在订 · 每年 ¥' + money(subsYearly());
-  else if (S.view === 'settings') el.textContent = (window.__xzCloud && __xzCloud.cfg().token) ? '云端账本已配置' : '云端账本未配置';
+  else if (S.view === 'settings') el.textContent = (window.__xzCloud && __xzCloud.cfg().token) ? '同步数据已配置' : '同步数据未配置';
   else if (S.view === 'cat') el.textContent = S._drillLabel || '';
   else el.textContent = S._insightLabel || (S.year + ' 年');
 }
@@ -1539,7 +1555,7 @@ function syncBarHTML(){
   const C = window.__xzCloud;
   if (!C) return `<button class="syncbar" id="syncBar"><span class="d"></span><span class="t">本地预览 · 未接云端</span><span class="go">设置 ›</span></button>`;
   const c = C.cfg ? C.cfg() : {};
-  if (!c.token) return `<button class="syncbar" id="syncBar"><span class="d warn"></span><span class="t">还没配置云端账本</span><span class="go">去设置 ›</span></button>`;
+  if (!c.token) return `<button class="syncbar" id="syncBar"><span class="d warn"></span><span class="t">还没配置同步数据</span><span class="go">去设置 ›</span></button>`;
   const pending = C.pending ? C.pending().length : 0;
   const logs = C.history ? C.history() : [];
   const last = logs[0], lastOk = logs.find(x => x.ok);
@@ -1637,16 +1653,25 @@ function renderSettings(){
         </div>` : ''}
       </div>
       <div class="set-card">
-        <div class="set-h">数据导出 / 导入</div>
+        <div class="set-h mgr-h" data-act="mg-toggle-data">
+          <span>数据导出 / 导入</span>
+          <span class="mgr-h-r"><span class="mgr-count">JSON</span><span class="mgr-arr ${MG_OPEN.data ? 'on' : ''}">›</span></span>
+        </div>
+        ${MG_OPEN.data ? `<div class="mgr-body">
         <div class="data-btns">
           <button id="setExport">导出 JSON</button>
           <button id="setImport">导入 JSON</button>
         </div>
         <input type="file" id="setImportFile" accept="application/json,.json" hidden>
         <div class="set-note" id="setDataNote">导出会从云端下载当前 data.json；导入按 id 合并记录和订阅，并先把旧账本存成 data-backup.json。</div>
+        </div>` : ''}
       </div>
       <div class="set-card">
-        <div class="set-h">云端账本</div>
+        <div class="set-h mgr-h" data-act="mg-toggle-sync">
+          <span>同步数据</span>
+          <span class="mgr-h-r"><span class="mgr-count">${status}</span><span class="mgr-arr ${MG_OPEN.sync ? 'on' : ''}">›</span></span>
+        </div>
+        ${MG_OPEN.sync ? `<div class="mgr-body">
         <div class="set-row"><span class="k">同步状态</span><span class="v" id="setStatusV">${status}</span></div>
         <div class="set-row"><span class="k">待上传</span><span class="v ${pending ? 'warn' : ''}" id="setPendingV">${pending ? pending + ' 笔' : '0 笔'}</span></div>
         <div class="set-row"><span class="k">上次拉取</span><span class="v" id="setPullV">${fmtWhen(cache && cache.at)}</span></div>
@@ -1656,6 +1681,7 @@ function renderSettings(){
         <div class="set-res" id="setRes">${cloud ? (c.token ? '还没测试。点上面的按钮，会检查令牌、Gist 和账本文件。' : '先填下面的令牌，再点测试。') : '这是本地预览版，没有云端接口。'}</div>
         <button class="set-btn ghost" id="setPull" ${(!cloud || !c.token) ? 'disabled' : ''}>立即检查云端更新</button>
         <button class="set-btn ghost" id="setPush" ${(!cloud || !c.token) ? 'disabled' : ''}>上传待同步记录</button>
+        </div>` : ''}
       </div>
       <div class="set-card">
         <div class="set-h">版本</div>
@@ -1714,13 +1740,27 @@ function renderSettings(){
   };
 
   $$('#view-settings [data-act="mg-toggle-cat"]').forEach(b => b.onclick = () => {
-    MG_OPEN.cat = !MG_OPEN.cat;
-    if (MG_OPEN.cat) MG_OPEN.acct = false;
+    const was = MG_OPEN.cat;
+    MG_OPEN = { cat: false, acct: false, data: false, sync: false };
+    MG_OPEN.cat = !was;
     renderSettings();
   });
   $$('#view-settings [data-act="mg-toggle-acct"]').forEach(b => b.onclick = () => {
-    MG_OPEN.acct = !MG_OPEN.acct;
-    if (MG_OPEN.acct) MG_OPEN.cat = false;
+    const was = MG_OPEN.acct;
+    MG_OPEN = { cat: false, acct: false, data: false, sync: false };
+    MG_OPEN.acct = !was;
+    renderSettings();
+  });
+  $$('#view-settings [data-act="mg-toggle-data"]').forEach(b => b.onclick = () => {
+    const was = MG_OPEN.data;
+    MG_OPEN = { cat: false, acct: false, data: false, sync: false };
+    MG_OPEN.data = !was;
+    renderSettings();
+  });
+  $$('#view-settings [data-act="mg-toggle-sync"]').forEach(b => b.onclick = () => {
+    const was = MG_OPEN.sync;
+    MG_OPEN = { cat: false, acct: false, data: false, sync: false };
+    MG_OPEN.sync = !was;
     renderSettings();
   });
   $$('#view-settings [data-act="mg-kind"]').forEach(b => b.onclick = () => {
@@ -1757,7 +1797,11 @@ function renderSettings(){
     const ci = Number(b.dataset.ci), si = Number(b.dataset.si), cat = XZ.taxonomy.cats[ci];
     if (!cat || !cat.subs || !cat.subs[si]) return;
     if (!window.confirm('删除二级分类「' + cat.subs[si] + '」？\n已有流水保留原文字。')) return;
-    cat.subs.splice(si, 1); saveMetaLocal(); renderSettings();
+    const removed = cat.subs[si];
+    cat.subs.splice(si, 1);
+    cat.hiddenSubs = Array.isArray(cat.hiddenSubs) ? cat.hiddenSubs : [];
+    if (!cat.hiddenSubs.includes(removed)) cat.hiddenSubs.push(removed);
+    saveMetaLocal(); renderSettings();
   });
   $$('#view-settings .mg-name').forEach(inp => {
     inp.onchange = () => {
@@ -1816,7 +1860,7 @@ function renderSettings(){
       const f = impFile.files && impFile.files[0];
       impFile.value = '';
       if (!f) return;
-      if (!window.confirm('导入会把文件里的记录和订阅按 id 合并进云端账本，旧账本会先存成 data-backup.json。继续？')) return;
+      if (!window.confirm('导入会把文件里的记录和订阅按 id 合并进同步数据，旧账本会先存成 data-backup.json。继续？')) return;
       impBtn.disabled = true; impBtn.textContent = '导入中…';
       try {
         const txt = await f.text();
