@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T19:18:52Z">
+<meta name="xz-build" content="2026-11-28T19:40:37Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -431,6 +431,36 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .set-res.bad{background:rgba(168,56,45,.07);color:var(--exp)}
 .set-token{display:block;width:calc(100% - 32px);margin:10px 16px 0;border:1px solid var(--hair2);border-radius:11px;background:#fff;padding:10px 12px;font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink);resize:none}
 .set-note{padding:14px 8px 0;font-size:12px;line-height:1.7;color:var(--muted)}
+/* 设置：分类 / 账户管理 */
+.mg-tabs{display:flex;gap:6px;padding:0 16px 10px;flex-wrap:wrap}
+.mg-tabs button{border:1px solid var(--hair2);background:#fff;color:var(--sub);border-radius:999px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer}
+.mg-tabs button.on{background:var(--raised);color:var(--ink);font-weight:500}
+.mg-addbtn{margin-left:auto;border:1px dashed var(--hair2)!important;background:transparent!important;color:var(--accent-ink)!important}
+.mg-list{padding:0 16px}
+.mg-cat{border-top:1px solid var(--hair);padding:9px 0}
+.mg-cat:first-child{border-top:0}
+.mg-head{display:flex;align-items:center;gap:7px}
+.mg-head .cd{width:7px;height:7px;border-radius:50%;flex:0 0 7px}
+.mg-name{flex:1;min-width:0;border:0;border-bottom:1px solid transparent;background:transparent;color:var(--ink);font:500 13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;padding:2px 0}
+.mg-name:focus{border-bottom-color:var(--hair2);outline:none}
+.mg-del{border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:2px 4px;cursor:pointer}
+.mg-del:active{color:var(--exp)}
+.mg-subs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.mg-sub{display:inline-flex;align-items:center;border:1px solid var(--hair);border-radius:999px;padding:1px 3px 1px 8px;background:var(--card)}
+.mg-sub input{width:72px;border:0;background:transparent;color:var(--sub);font:inherit;font-size:11px;padding:2px 0}
+.mg-sub input:focus{color:var(--ink);outline:none}
+.mg-sub button{border:0;background:transparent;color:var(--muted);font-size:11px;padding:0 2px;cursor:pointer}
+.mg-addsub{border:1px dashed var(--hair2);background:transparent;color:var(--sub);border-radius:999px;padding:2px 8px;font:inherit;font-size:11px;cursor:pointer}
+.mg-empty{padding:10px 0;color:var(--muted);font-size:12px}
+.acct-list{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px}
+.acct-chip{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--hair);border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;color:var(--sub);background:var(--card)}
+.acct-chip button{border:0;background:transparent;color:var(--muted);font-size:11px;padding:0 2px;cursor:pointer}
+.acct-addrow{display:flex;gap:7px;padding:0 16px 12px}
+.acct-addrow input{flex:1;min-width:0;height:38px;border:1px solid var(--hair2);border-radius:10px;background:#fff;color:var(--ink);padding:0 10px;font:inherit;font-size:13px}
+.acct-addrow button{border:0;border-radius:10px;background:var(--accent);color:#fbf9f4;padding:0 14px;font:500 13px/1 -apple-system,sans-serif}
+.data-btns{display:flex;gap:8px;padding:0 16px 12px}
+.data-btns button{flex:1;height:40px;border:1px solid var(--hair2);border-radius:10px;background:transparent;color:var(--accent-ink);font:inherit;font-size:12.5px}
+
 /* 首页同步状态条 */
 .syncbar{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;
   padding:8px 4px 2px;font:inherit;font-size:11.5px;color:var(--muted);text-align:left;cursor:pointer}
@@ -586,6 +616,9 @@ html[data-theme="dark"] .hero .pill.dim{background:var(--raised);color:var(--mut
 .theme-seg button.on{background:var(--card);color:var(--ink);font-weight:500;box-shadow:0 1px 4px rgba(31,27,22,.12)}
 .theme-seg button svg{width:14px;height:14px;stroke-width:1.6}
 html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+html[data-theme="dark"] .mg-tabs button,
+html[data-theme="dark"] .acct-addrow input{background:var(--card);color:var(--ink)}
+html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
 .theme-note{padding:0 16px 14px;font-size:11.5px;line-height:1.55;color:var(--muted)}
 </style>
 </head>
@@ -644,6 +677,7 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
   var KEY_CACHE = 'xz.cloud.cache';
   var KEY_CFG = 'xz.cloud.cfg';
   var KEY_LOG = 'xz.cloud.log';
+  var DEFAULT_ACCOUNTS = ['微信钱包', '支付宝', '花呗', '余额宝', '工商银行信用卡', '工商银行储蓄卡', '建设银行信用卡', '建设银行储蓄卡', '零钱通', '现金', '其他'];
   var COLORS = {
     餐饮: '#a86a3c', 交通: '#4a7590', 购物: '#8a5a74', 汽车: '#3f648c', 居家: '#7d6a4e',
     娱乐: '#6f5f86', 医疗: '#8f4f4a', 人情: '#a0803d', 恋爱: '#a4626f', 教育: '#3f7a62',
@@ -696,7 +730,14 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
         ed: s.endDate || '', cat: s.category || '', plan: s.plan || ''
       };
     });
-    return { updatedAt: (d && d.updatedAt) || 0, budget: (d && d.budget) || { total: 0, byCategory: {} }, colors: COLORS, records: rows, subs: subs };
+    return {
+      updatedAt: (d && d.updatedAt) || 0,
+      budget: (d && d.budget) || { total: 0, byCategory: {} },
+      colors: COLORS, records: rows, subs: subs,
+      taxonomy: (d && d.taxonomy && Array.isArray(d.taxonomy.cats)) ? d.taxonomy : { version: 0, updatedAt: 0, cats: [] },
+      accounts: (d && Array.isArray(d.accounts) && d.accounts.length) ? d.accounts : DEFAULT_ACCOUNTS.slice(),
+      accountsUpdatedAt: (d && d.accountsUpdatedAt) || 0
+    };
   }
 
   async function resolveGist(token) {
@@ -754,6 +795,8 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
     var data;
     try { data = JSON.parse(txt); } catch (e) { throw new Error('账本内容不完整，先在电脑端点一次「立即同步」再刷新'); }
     var out = convert(data);
+    try { await mergeMeta(await fetchMeta()); } catch (e) {}
+    applyMeta(out);
     try { mergeSubPatches(await fetchSubPatches()); } catch (e) {}
     applySubPatches(out);
     pruneQueue(out);
@@ -862,6 +905,150 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
     }
   }
 
+  var KEY_META = 'xz.meta.patch';
+
+  function metaStore() {
+    var s = rd(KEY_META);
+    return (s && typeof s === 'object') ? s : { taxonomy: null, accounts: null, updatedAt: 0 };
+  }
+
+  function applyMeta(payload) {
+    if (!payload) return payload;
+    var m = metaStore();
+    if (m.taxonomy && Array.isArray(m.taxonomy.cats) && (Number(m.taxonomy.updatedAt) || 0) >= (Number(payload.taxonomy && payload.taxonomy.updatedAt) || 0)) {
+      payload.taxonomy = m.taxonomy;
+    }
+    if (m.accounts && (Number(m.accountsUpdatedAt) || 0) >= (Number(payload.accountsUpdatedAt) || 0)) {
+      payload.accounts = m.accounts;
+      payload.accountsUpdatedAt = m.accountsUpdatedAt;
+    }
+    return payload;
+  }
+
+  async function fetchMeta() {
+    var base = await ensureRaw();
+    if (!base) return {};
+    try {
+      var res = await fetch(base + 'mobile-meta.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return {};
+      var txt = await res.text();
+      return txt.trim() ? JSON.parse(txt) : {};
+    } catch (e) { return {}; }
+  }
+
+  async function mergeMeta(remote) {
+    if (!remote || typeof remote !== 'object') return;
+    var st = metaStore(), changed = false;
+    if (remote.taxonomy && Array.isArray(remote.taxonomy.cats) && (Number(remote.taxonomy.updatedAt) || 0) > (Number(st.taxonomy && st.taxonomy.updatedAt) || 0)) {
+      st.taxonomy = remote.taxonomy; changed = true;
+    }
+    if (remote.accounts && (Number(remote.accountsUpdatedAt) || 0) > (Number(st.accountsUpdatedAt) || 0)) {
+      st.accounts = remote.accounts; st.accountsUpdatedAt = remote.accountsUpdatedAt; changed = true;
+    }
+    if (changed) { st.updatedAt = Math.max(st.updatedAt || 0, remote.updatedAt || 0); wr(KEY_META, st); }
+  }
+
+  async function pushMeta() {
+    var c = cfg();
+    if (!c.token) throw new Error('还没填令牌');
+    if (!c.gist) throw new Error('还没识别到 Gist');
+    var st = metaStore();
+    var res = await fetch('https://api.github.com/gists/' + c.gist, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { 'mobile-meta.json': { content: JSON.stringify(st) } } })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  }
+
+  async function saveMeta(patch) {
+    var st = metaStore();
+    if (patch && patch.taxonomy) st.taxonomy = patch.taxonomy;
+    if (patch && patch.accounts) {
+      st.accounts = patch.accounts;
+      st.accountsUpdatedAt = patch.accountsUpdatedAt || Date.now();
+    }
+    st.updatedAt = Date.now();
+    wr(KEY_META, st);
+    applyMeta(window.XZ);
+    try {
+      await pushMeta();
+      addLog('push', true, '分类/账户已更新', 0);
+      return { local: true, remote: true };
+    } catch (e) {
+      addLog('push', false, '分类/账户只存本机，未上传：' + errMsg(e), 0);
+      return { local: true, remote: false, error: errMsg(e) };
+    }
+  }
+
+
+  async function readFullData() {
+    var c = cfg();
+    if (!c.token) throw new Error('还没填令牌');
+    var id = c.gist;
+    if (!id) {
+      id = await resolveGist(c.token);
+      var c2 = cfg(); c2.gist = id; wr(KEY_CFG, c2);
+    }
+    var res = await fetch('https://api.github.com/gists/' + id, {
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }
+    });
+    if (!res.ok) throw new Error('读取 Gist 失败 HTTP ' + res.status);
+    var meta = await res.json();
+    rememberRaw(meta);
+    var f = meta.files && (meta.files['data.json'] || meta.files['xiaozhang-data.json']);
+    if (!f) throw new Error('这个 Gist 里没有 data.json');
+    if (!f.truncated && f.content) return f.content;
+    if (!f.raw_url) throw new Error('云端没给下载地址');
+    var raw = await fetch(f.raw_url, { cache: 'no-store' });
+    if (!raw.ok) throw new Error('下载账本失败 HTTP ' + raw.status);
+    return await raw.text();
+  }
+
+  function mergeById(a, b) {
+    var map = {}, order = [];
+    (a || []).concat(b || []).forEach(function (x) {
+      if (!x || !x.id) return;
+      var cur = map[x.id];
+      if (!cur) { map[x.id] = x; order.push(x.id); return; }
+      if ((Number(x.updatedAt) || 0) >= (Number(cur.updatedAt) || 0)) map[x.id] = x;
+    });
+    return order.map(function (id) { return map[id]; });
+  }
+
+  async function importData(text) {
+    var inc;
+    try { inc = JSON.parse(text); } catch (e) { throw new Error('不是有效的 JSON 文件'); }
+    if (!inc || !Array.isArray(inc.records) || !Array.isArray(inc.subs)) throw new Error('文件里没有 records / subs，不是小账备份');
+    var curTxt = await readFullData();
+    var cur;
+    try { cur = JSON.parse(curTxt); } catch (e) { throw new Error('云端账本损坏，已停止导入'); }
+    var next = Object.assign({}, cur);
+    next.records = mergeById(cur.records, inc.records);
+    next.subs = mergeById(cur.subs, inc.subs);
+    var it = inc.taxonomy && Array.isArray(inc.taxonomy.cats) ? inc.taxonomy : null;
+    if (it && it.cats.length && (Number(it.updatedAt) || 0) >= (Number(cur.taxonomy && cur.taxonomy.updatedAt) || 0)) next.taxonomy = it;
+    if (Array.isArray(inc.accounts) && inc.accounts.length) {
+      next.accounts = inc.accounts;
+      next.accountsUpdatedAt = inc.accountsUpdatedAt || Date.now();
+    }
+    if (inc.budget && typeof inc.budget === 'object') next.budget = inc.budget;
+    next.updatedAt = Date.now();
+    var c = cfg();
+    var res = await fetch('https://api.github.com/gists/' + c.gist, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: {
+        'data-backup.json': { content: curTxt },
+        'data.json': { content: JSON.stringify(next, null, 2) }
+      } })
+    });
+    if (!res.ok) throw new Error('写入 Gist 失败 HTTP ' + res.status);
+    try { localStorage.removeItem(KEY_CACHE); } catch (e) {}
+    return { records: next.records.length, subs: next.subs.length };
+  }
+
+
   function rememberRaw(meta) {
     if (!meta || !meta.html_url) return;
     var c = cfg();
@@ -959,7 +1146,7 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
   }
 
   var cached = rd(KEY_CACHE);
-  window.XZ = (cached && cached.payload) || { records: [], subs: [], budget: { total: 0, byCategory: {} }, colors: COLORS, updatedAt: 0 };
+  window.XZ = (cached && cached.payload) || { records: [], subs: [], budget: { total: 0, byCategory: {} }, colors: COLORS, taxonomy: { version: 0, updatedAt: 0, cats: [] }, accounts: DEFAULT_ACCOUNTS.slice(), accountsUpdatedAt: 0, updatedAt: 0 };
   applySubPatches(window.XZ);
 
   // 设置页用：检查令牌、Gist、data.json 是否都能读到
@@ -1008,7 +1195,7 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
     };
   }
 
-  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, saveSub: saveSub, del: function (id) {
+  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, saveSub: saveSub, saveMeta: saveMeta, exportData: readFullData, importData: importData, del: function (id) {
     if (!id) return;
     var a = rd(KEY_DEL) || [];
     if (a.indexOf(id) < 0) { a.push(id); wr(KEY_DEL, a); }
@@ -1118,6 +1305,68 @@ const CAT_COLOR = Object.assign({
 }, COLORS);
 const RATES = { CNY: 1, HKD: 0.92, USD: 7.15, JPY: 0.048, EUR: 7.8 };
 const CATS_EXP = ['餐饮','交通','购物','汽车','居家','娱乐','医疗','人情','恋爱','教育','旅行','通讯','投资','待归'];
+const DEFAULT_ACCOUNTS = ['微信钱包','支付宝','花呗','余额宝','工商银行信用卡','工商银行储蓄卡','建设银行信用卡','建设银行储蓄卡','零钱通','现金','其他'];
+let TAXO = null;
+let MG_KIND = 'expense';
+let MG_FOCUS_CI = -1;
+let MG_FOCUS_SUB = null;
+
+function defaultTaxo(){
+  const cats = [];
+  CATS_EXP.forEach(n => cats.push({ name:n, kind:'expense', color:CAT_COLOR[n] || '#8c8578', subs:[] }));
+  ['收入'].forEach(n => cats.push({ name:n, kind:'income', color:CAT_COLOR[n] || '#2f7550', subs:[] }));
+  ['转账'].forEach(n => cats.push({ name:n, kind:'transfer', color:CAT_COLOR[n] || '#6b655c', subs:[] }));
+  return { version:1, updatedAt:0, cats };
+}
+function ensureTaxo(){
+  if (!XZ.taxonomy || !Array.isArray(XZ.taxonomy.cats) || !XZ.taxonomy.cats.length) {
+    XZ.taxonomy = defaultTaxo();
+  }
+  TAXO = XZ.taxonomy;
+  XZ.taxonomy.cats.forEach(c => {
+    if (!CAT_COLOR[c.name]) CAT_COLOR[c.name] = c.color || '#8c8578';
+  });
+  if (!Array.isArray(XZ.accounts) || !XZ.accounts.length) XZ.accounts = DEFAULT_ACCOUNTS.slice();
+}
+function catsOfKind(kind){
+  ensureTaxo();
+  return XZ.taxonomy.cats.filter(c => c.kind === kind).map(c => c.name);
+}
+function allCatNames(){
+  ensureTaxo();
+  return XZ.taxonomy.cats.map(c => c.name);
+}
+function subsOfCat(cat){
+  ensureTaxo();
+  const c = XZ.taxonomy.cats.find(x => x.name === cat);
+  return c && Array.isArray(c.subs) ? c.subs : [];
+}
+function saveMetaLocal(){
+  XZ.taxonomy = TAXO;
+  XZ.taxonomy.updatedAt = Date.now();
+  if (window.__xzCloud && window.__xzCloud.saveMeta) {
+    window.__xzCloud.saveMeta({ taxonomy:XZ.taxonomy, accounts:XZ.accounts }).catch(() => {});
+  }
+}
+function mgRenameCat(cat, next){
+  const name = String(next || '').trim();
+  if (!name || name === cat.name) return false;
+  if (XZ.taxonomy.cats.some(c => c !== cat && c.name === name)) { toast('已经有同名分类了'); return false; }
+  cat.name = name;
+  saveMetaLocal();
+  return true;
+}
+function mgRenameSub(cat, si, next){
+  const name = String(next || '').trim();
+  const old = cat.subs[si];
+  if (!name || name === old) return false;
+  if (cat.subs.some((s, i) => i !== si && s === name)) { toast('这个一级下已经有同名二级了'); return false; }
+  cat.subs[si] = name;
+  saveMetaLocal();
+  return true;
+}
+ensureTaxo();
+
 const LOCAL_KEY = 'xz.mobile.added';
 const THEME_KEY = 'xz.theme';
 const THEME_MQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -1311,6 +1560,19 @@ function renderSettings(){
     buildLabel = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
   const canUpdate = /^https?:$/.test(location.protocol);
+  ensureTaxo();
+  const mgCats = XZ.taxonomy.cats.map((cat, ci) => ({ cat, ci })).filter(x => x.cat.kind === MG_KIND);
+  const mgRows = mgCats.map(({ cat, ci }) => `
+    <div class="mg-cat">
+      <div class="mg-head"><span class="cd" style="background:${esc(cat.color || CAT_COLOR[cat.name] || '#8c8578')}"></span>
+        <input class="mg-name" data-ci="${ci}" value="${esc(cat.name)}">
+        <button class="mg-del" data-act="mg-cat-del" data-ci="${ci}">×</button></div>
+      <div class="mg-subs">
+        ${(cat.subs || []).map((sub, si) => `<span class="mg-sub"><input class="mg-sub-in" data-ci="${ci}" data-si="${si}" value="${esc(sub)}"><button data-act="mg-sub-del" data-ci="${ci}" data-si="${si}">×</button></span>`).join('')}
+        <button class="mg-addsub" data-act="mg-sub-add" data-ci="${ci}">＋二级</button>
+      </div>
+    </div>`).join('');
+  const mgAcct = (XZ.accounts || []).map(a => `<span class="acct-chip">${esc(a)}<button data-act="mg-acct-del" data-account="${esc(a)}">×</button></span>`).join('');
   const mode = themeMode();
   const status = !cloud ? '<span class="dot"></span>本地预览，未接云端'
     : !c.token ? '<span class="dot bad"></span>没填令牌'
@@ -1331,6 +1593,32 @@ function renderSettings(){
           </button>
         </div>
         <div class="theme-note" id="themeNote"></div>
+      </div>
+      <div class="set-card">
+        <div class="set-h">分类管理</div>
+        <div class="mg-tabs">
+          <button data-act="mg-kind" data-kind="expense" class="${MG_KIND === 'expense' ? 'on' : ''}">支出</button>
+          <button data-act="mg-kind" data-kind="income" class="${MG_KIND === 'income' ? 'on' : ''}">收入</button>
+          <button data-act="mg-kind" data-kind="transfer" class="${MG_KIND === 'transfer' ? 'on' : ''}">转账</button>
+          <button class="mg-addbtn" data-act="mg-cat-add">＋一级</button>
+        </div>
+        <div class="mg-list">${mgRows || '<div class="mg-empty">这个类型下还没有分类</div>'}</div>
+        <div class="set-note">点名称可直接改。改名后新记账用新名字；已有流水保留原文字，不会丢数据。二级分类就是记一笔时的「二级」。</div>
+      </div>
+      <div class="set-card">
+        <div class="set-h">账户管理</div>
+        <div class="acct-list">${mgAcct || '<div class="mg-empty">还没有账户</div>'}</div>
+        <div class="acct-addrow"><input id="mgNewAcct" placeholder="新账户名称"><button data-act="mg-acct-add">添加</button></div>
+        <div class="set-note">删除只从选择列表移除，已经用过这个账户的流水不会丢。</div>
+      </div>
+      <div class="set-card">
+        <div class="set-h">数据导出 / 导入</div>
+        <div class="data-btns">
+          <button id="setExport">导出 JSON</button>
+          <button id="setImport">导入 JSON</button>
+        </div>
+        <input type="file" id="setImportFile" accept="application/json,.json" hidden>
+        <div class="set-note" id="setDataNote">导出会从云端下载当前 data.json；导入按 id 合并记录和订阅，并先把旧账本存成 data-backup.json。</div>
       </div>
       <div class="set-card">
         <div class="set-h">云端账本</div>
@@ -1399,6 +1687,121 @@ function renderSettings(){
     box.hidden = !wasHidden;
     moreBtn.textContent = wasHidden ? '收起' : '查看更早 ' + moreBtn.dataset.more + ' 次';
   };
+
+  $$('#view-settings [data-act="mg-kind"]').forEach(b => b.onclick = () => {
+    MG_KIND = b.dataset.kind;
+    renderSettings();
+  });
+  $$('#view-settings [data-act="mg-cat-add"]').forEach(b => b.onclick = () => {
+    const base = '新分类';
+    let name = base, i = 2;
+    while (XZ.taxonomy.cats.some(c => c.name === name)) name = base + ' ' + i++;
+    XZ.taxonomy.cats.push({ name, kind: MG_KIND, color: '#8c8578', subs: [] });
+    MG_FOCUS_CI = XZ.taxonomy.cats.length - 1;
+    saveMetaLocal();
+    renderSettings();
+  });
+  $$('#view-settings [data-act="mg-cat-del"]').forEach(b => b.onclick = () => {
+    const cat = XZ.taxonomy.cats[Number(b.dataset.ci)];
+    if (!cat) return;
+    if (!window.confirm('删除一级分类「' + cat.name + '」？\n只从选择列表移除，已有流水不会删。')) return;
+    XZ.taxonomy.cats = XZ.taxonomy.cats.filter(x => x !== cat);
+    saveMetaLocal(); renderSettings();
+  });
+  $$('#view-settings [data-act="mg-sub-add"]').forEach(b => b.onclick = () => {
+    const ci = Number(b.dataset.ci), cat = XZ.taxonomy.cats[ci];
+    if (!cat) return;
+    cat.subs = cat.subs || [];
+    let name = '新二级', i = 2;
+    while (cat.subs.includes(name)) name = '新二级 ' + i++;
+    cat.subs.push(name);
+    MG_FOCUS_SUB = { ci, si: cat.subs.length - 1 };
+    saveMetaLocal(); renderSettings();
+  });
+  $$('#view-settings [data-act="mg-sub-del"]').forEach(b => b.onclick = () => {
+    const ci = Number(b.dataset.ci), si = Number(b.dataset.si), cat = XZ.taxonomy.cats[ci];
+    if (!cat || !cat.subs || !cat.subs[si]) return;
+    if (!window.confirm('删除二级分类「' + cat.subs[si] + '」？\n已有流水保留原文字。')) return;
+    cat.subs.splice(si, 1); saveMetaLocal(); renderSettings();
+  });
+  $$('#view-settings .mg-name').forEach(inp => {
+    inp.onchange = () => {
+      const cat = XZ.taxonomy.cats[Number(inp.dataset.ci)];
+      if (!cat || !mgRenameCat(cat, inp.value)) { inp.value = cat ? cat.name : ''; return; }
+      renderSettings();
+    };
+  });
+  $$('#view-settings .mg-sub-in').forEach(inp => {
+    inp.onchange = () => {
+      const ci = Number(inp.dataset.ci), si = Number(inp.dataset.si), cat = XZ.taxonomy.cats[ci];
+      if (!cat || !mgRenameSub(cat, si, inp.value)) { inp.value = cat && cat.subs ? (cat.subs[si] || '') : ''; return; }
+      renderSettings();
+    };
+  });
+  $$('#view-settings [data-act="mg-acct-del"]').forEach(b => b.onclick = () => {
+    const name = b.dataset.account;
+    if (!name) return;
+    if (!window.confirm('删除账户「' + name + '」？\n只从选择列表移除，已有流水不会丢。')) return;
+    XZ.accounts = (XZ.accounts || []).filter(x => x !== name);
+    saveMetaLocal(); renderSettings();
+  });
+  const acctAdd = $('#view-settings [data-act="mg-acct-add"]');
+  const acctInput = $('#mgNewAcct');
+  if (acctAdd && acctInput) {
+    acctAdd.onclick = () => {
+      const name = String(acctInput.value || '').trim();
+      if (!name) { toast('先写账户名称'); acctInput.focus(); return; }
+      if ((XZ.accounts || []).includes(name)) { toast('已经有这个账户了'); acctInput.focus(); return; }
+      XZ.accounts = XZ.accounts || [];
+      XZ.accounts.push(name);
+      saveMetaLocal(); renderSettings();
+    };
+  }
+  const expBtn = $('#setExport');
+  if (expBtn) expBtn.onclick = async () => {
+    if (!window.__xzCloud || !__xzCloud.exportData) { toast('当前没有云端接口'); return; }
+    expBtn.disabled = true; expBtn.textContent = '导出中…';
+    try {
+      const txt = await __xzCloud.exportData();
+      const blob = new Blob([txt], { type:'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '小账备份-' + today() + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      toast('已导出');
+    } catch (e) { toast('导出失败：' + errText(e)); }
+    expBtn.disabled = false; expBtn.textContent = '导出 JSON';
+  };
+  const impBtn = $('#setImport');
+  const impFile = $('#setImportFile');
+  if (impBtn && impFile) {
+    impBtn.onclick = () => impFile.click();
+    impFile.onchange = async () => {
+      const f = impFile.files && impFile.files[0];
+      impFile.value = '';
+      if (!f) return;
+      if (!window.confirm('导入会把文件里的记录和订阅按 id 合并进云端账本，旧账本会先存成 data-backup.json。继续？')) return;
+      impBtn.disabled = true; impBtn.textContent = '导入中…';
+      try {
+        const txt = await f.text();
+        const r = await __xzCloud.importData(txt);
+        toast('导入完成：' + r.records + ' 条流水、' + r.subs + ' 个订阅，正在刷新');
+        setTimeout(() => location.reload(), 900);
+      } catch (e) { toast('导入失败：' + errText(e)); }
+      impBtn.disabled = false; impBtn.textContent = '导入 JSON';
+    };
+  }
+  if (MG_FOCUS_CI >= 0) {
+    const ci = MG_FOCUS_CI; MG_FOCUS_CI = -1;
+    const inp = $(`.mg-name[data-ci="${ci}"]`);
+    if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  }
+  if (MG_FOCUS_SUB) {
+    const { ci, si } = MG_FOCUS_SUB; MG_FOCUS_SUB = null;
+    const inp = $(`.mg-sub-in[data-ci="${ci}"][data-si="${si}"]`);
+    if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  }
 }
 
 function setRes(text, bad){
@@ -1515,7 +1918,7 @@ function openSubEdit(i){
   const cycle = s.cy || 'month';
   const manual = (s.st || '手动续费') === '手动续费';
   const endVal = s.ed || (manual ? s.nd : '') || '';
-  const cats = Array.from(new Set(Object.keys(CAT_COLOR).concat([s.cat || '其他'])));
+  const cats = Array.from(new Set(allCatNames().concat([s.cat || '其他'])));
   const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已扣费', '已取消'].concat([s.st || '手动续费'])));
   const units = ['天', '周', '月', '年'];
   $('#mask').style.zIndex = '46';
@@ -2305,7 +2708,7 @@ function openSubDetail(i){
   const cyc = CYC[s.cy] || (s.cd ? '/ ' + s.cd + s.cu : '/ 每月');
   const color = colorOf(s.cat);
   const warn = !buy && d !== null && d <= 3;
-  const cats = Array.from(new Set(Object.keys(CAT_COLOR).concat([s.cat || '其他'])));
+  const cats = Array.from(new Set(allCatNames().concat([s.cat || '其他'])));
   const statusOpts = Array.from(new Set(['自动续费', '手动续费', '试用期', '已扣费', '已取消'].concat([s.st || '手动续费'])));
   const currencyOpts = Array.from(new Set(['CNY', 'HKD', 'USD', 'JPY', 'EUR'].concat([s.cur || 'CNY'])));
   const cycleOpts = [['month', '每月'], ['quarter', '每季度'], ['year', '每年'], ['week', '每周'], ['buyout', '买断'], ['custom', '自定义']];
@@ -2580,7 +2983,7 @@ function openSheet(pre){
       <div class="picker" id="picker"></div>
     </div>
   `;
-  const ACCS = [...new Set(allRecords().map(r => r[6]).filter(Boolean))];
+  const ACCS = [...new Set((XZ.accounts || []).concat(allRecords().map(r => r[6]).filter(Boolean)))];
   if (pre) { $('#mer').value = pre.m || ''; $('#note').value = pre.note || ''; }
   setAmtSize();
 
@@ -2629,8 +3032,8 @@ function setKind(k){
   A.kind = k;
   $$('#segKind button').forEach(x => x.classList.toggle('on', Number(x.dataset.k) === k));
   const row = $('#rows [data-row="cat"]');
-  if (k === 3) { row.style.display = 'none'; A.cat = '转账'; }
-  else { row.style.display = 'flex'; A.cat = k === 1 ? '餐饮' : '收入'; $('#vCat').textContent = A.cat; }
+  if (k === 3) { row.style.display = 'none'; A.cat = catsOfKind('transfer')[0] || '转账'; }
+  else { row.style.display = 'flex'; A.cat = catsOfKind(k === 1 ? 'expense' : 'income')[0] || (k === 1 ? '其他' : '收入'); $('#vCat').textContent = A.cat; }
   $('#saveBtn').textContent = k === 1 ? '记一笔支出' : k === 2 ? '记一笔收入' : '记一笔转账';
   $('#picker').classList.remove('on');
 }
@@ -2638,8 +3041,9 @@ function setKind(k){
 function openPicker(kind, ACCS){
   const p = $('#picker');
   const isCat = kind === 'cat';
+  const catList = catsOfKind(A.kind === 1 ? 'expense' : A.kind === 2 ? 'income' : 'transfer');
   const opts = isCat
-    ? (A.kind === 1 ? CATS_EXP : [A.kind === 2 ? '收入' : '转账'])
+    ? (catList.length ? catList : ['其他'])
     : ['不选', ...ACCS];
   const cur = isCat ? A.cat : (A.acc || '不选');
   p.innerHTML = `
