@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T18:27:00Z">
+<meta name="xz-build" content="2026-11-28T18:39:40Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1488,7 +1488,7 @@ function openSubEdit(i){
   const key = s.id || ('name:' + s.n);
   const cycle = s.cy || 'month';
   const cats = Array.from(new Set(Object.keys(CAT_COLOR).concat([s.cat || '其他'])));
-  const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已取消'].concat([s.st || '手动续费'])));
+  const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已扣费', '已取消'].concat([s.st || '手动续费'])));
   const units = ['天', '周', '月', '年'];
   $('#mask').style.zIndex = '46';
   $('#sheet').style.zIndex = '47';
@@ -1503,7 +1503,7 @@ function openSubEdit(i){
       </div>
       <div class="f2">
         <div class="f"><label>扣费周期</label><select id="seCycle">
-          ${[['month','每月'],['quarter','每季度'],['year','每年'],['week','每周'],['custom','自定义']].map(([v, l]) => `<option value="${v}" ${cycle === v ? 'selected' : ''}>${l}</option>`).join('')}
+          ${[['month','每月'],['quarter','每季度'],['year','每年'],['week','每周'],['buyout','买断'],['custom','自定义']].map(([v, l]) => `<option value="${v}" ${cycle === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>
         <div class="f"><label>下次扣款</label><input type="date" id="seNext" value="${esc(s.nd || '')}"></div>
       </div>
@@ -1578,6 +1578,7 @@ function subsYearly(){
   return XZ.subs.reduce((a, s) => a + perYear(s), 0);
 }
 function perYear(s){
+  if (s.cy === 'buyout') return 0;
   const v = (s.a || 0) * (RATES[s.cur] || 1);
   if (s.cy === 'year') return v;
   if (s.cy === 'quarter') return v * 4;
@@ -1589,7 +1590,7 @@ function perYear(s){
   }
   return v * 12;
 }
-const CYC = { month:'/ 每月', quarter:'/ 每季', year:'/ 每年', week:'/ 每周' };
+const CYC = { month:'/ 每月', quarter:'/ 每季', year:'/ 每年', week:'/ 每周', buyout:'/ 买断' };
 const SIGN = { CNY:'¥', HKD:'HK$', USD:'$', JPY:'JP¥', EUR:'€' };
 
 function renderHome(){
@@ -1731,6 +1732,7 @@ function daysToDate(ds){
 // 卡片上显示“结束时间”：优先真实结束日，没有就退到下次扣款日
 function subEnd(s){ return s.ed || s.endDate || s.nd || ''; }
 function subSpan(s){
+  if (s.cy === 'buyout') return 3650;
   if (s.cy === 'year') return 365;
   if (s.cy === 'quarter') return 91;
   if (s.cy === 'week') return 7;
