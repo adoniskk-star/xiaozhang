@@ -6,8 +6,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f7f4ee">
-
-
 <title>小账</title>
 <style>
 :root{
@@ -452,16 +450,28 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
       wr(KEY_CFG, c2);
     }
     var res = await fetch('https://api.github.com/gists/' + id, {
-      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github.raw' }
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }
     });
     if (!res.ok) {
       if (res.status === 401) throw new Error('令牌无效或已过期（401）');
       if (res.status === 404) throw new Error('Gist 不存在或令牌没 gist 权限（404）');
       throw new Error('HTTP ' + res.status);
     }
-    var txt = await res.text();
+    var meta = await res.json();
+    var f = meta.files && (meta.files['data.json'] || meta.files['xiaozhang-data.json']);
+    if (!f) throw new Error('这个 Gist 里没有 data.json');
+    var txt = (!f.truncated && f.content) ? f.content : '';
+    if (!txt) {
+      // 超过 1 MB 时接口只给前 1 MB，改为从 raw 地址整份下载（公开读取，不带令牌）
+      if (!f.raw_url) throw new Error('云端没给下载地址');
+      var r2 = await fetch(f.raw_url, { cache: 'no-store' });
+      if (!r2.ok) throw new Error('下载账本失败 HTTP ' + r2.status);
+      txt = await r2.text();
+    }
     if (!txt) throw new Error('云端返回空内容');
-    return convert(JSON.parse(txt));
+    var data;
+    try { data = JSON.parse(txt); } catch (e) { throw new Error('账本内容不完整，先在电脑端点一次「立即同步」再刷新'); }
+    return convert(data);
   }
 
   var cached = rd(KEY_CACHE);
@@ -1325,7 +1335,6 @@ if (hash === 'add') setTimeout(openSheet, 60);
 </script>
 </body>
 </html>
-
 
 
 
