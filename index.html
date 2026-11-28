@@ -179,8 +179,12 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
 .sub-card .mid{flex:1;min-width:0}
 .sub-card .n{font-size:14px;font-weight:500;overflow-wrap:anywhere}
 .sub-card .p{font-size:11.5px;color:var(--muted);margin-top:2px}
-.sub-card .due{font-size:11.5px;color:var(--muted);margin-top:4px}
-.sub-card .due.warn{color:var(--warn-ink)}
+.sub-card .due{font-size:11.5px;color:var(--muted);margin-top:4px;display:flex;align-items:center;gap:8px;min-width:0}
+.sub-card .due .dt{flex:0 0 auto;white-space:nowrap}
+.sub-card .due .track{flex:1;min-width:18px;height:3px;border-radius:2px;background:var(--hair);overflow:hidden}
+.sub-card .due .track i{display:block;height:3px;border-radius:2px;opacity:.62}
+.sub-card .due .days{flex:0 0 auto;white-space:nowrap}
+.sub-card .due.warn .days{color:var(--warn-ink)}
 .sub-card .amt{font-size:14px;font-weight:500;text-align:right;flex:0 0 auto}
 .sub-card .amt small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}
 
@@ -547,7 +551,7 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
       return {
         n: s.name, a: Number(s.amount) || 0, cur: s.currency || 'CNY', cy: s.cycle,
         cd: s.customDays || 0, cu: s.customUnit || '', nd: s.nextDate || '', st: s.status || '',
-        cat: s.category || '', plan: s.plan || ''
+        ed: s.endDate || '', cat: s.category || '', plan: s.plan || ''
       };
     });
     return { updatedAt: (d && d.updatedAt) || 0, budget: (d && d.budget) || { total: 0, byCategory: {} }, colors: COLORS, records: rows, subs: subs };
@@ -1311,6 +1315,36 @@ function renderList(){
 
 function shiftDay(n){ const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
 
+function fullDate(ds){
+  if (!ds) return '';
+  return ds.slice(0,4) + '年' + Number(ds.slice(5,7)) + '月' + Number(ds.slice(8,10)) + '日';
+}
+function addDays(ds, n){
+  const d = new Date(ds + 'T00:00:00');
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+}
+function daysToDate(ds){
+  if (!ds) return null;
+  return Math.round((new Date(ds + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
+}
+// 卡片上显示“结束时间”：优先真实结束日，没有就退到下次扣款日
+function subEnd(s){ return s.ed || s.endDate || s.nd || ''; }
+function subSpan(s){
+  if (s.cy === 'year') return 365;
+  if (s.cy === 'quarter') return 91;
+  if (s.cy === 'week') return 7;
+  if (s.cy === 'custom' && s.cd) return s.cd * (s.cu === '年' ? 365 : s.cu === '月' ? 30 : 1);
+  return 30;
+}
+function subProgress(s, end){
+  if (!end) return 0;
+  const start = addDays(end, -subSpan(s));
+  const total = (new Date(end + 'T00:00:00') - new Date(start + 'T00:00:00')) / 86400000;
+  const passed = (new Date(today() + 'T00:00:00') - new Date(start + 'T00:00:00')) / 86400000;
+  return Math.max(0, Math.min(100, Math.round(passed / total * 100)));
+}
+
 function renderSubs(){
   const subs = XZ.subs.slice().sort((a, b) => (a.nd || '9999') < (b.nd || '9999') ? -1 : 1);
   const yearly = subsYearly();
@@ -1322,15 +1356,21 @@ function renderSubs(){
       <div class="meta">${subs.length} 项使用中 · 每月约 ¥${money(yearly / 12)}</div>
     </div>
     ${subs.map(s => {
-      const d = s.nd ? Math.round((new Date(s.nd + 'T00:00:00') - new Date(todayStr + 'T00:00:00')) / 86400000) : null;
-      const due = s.nd ? (d < 0 ? `已过期 ${-d} 天` : d === 0 ? '今天扣款' : `${s.nd.slice(5).replace('-','月')}日 · ${d} 天后`) : '未设扣款日';
+      const end = subEnd(s);
+      const d = daysToDate(end);
+      const due = end ? (d < 0 ? `已过期 ${-d} 天` : d === 0 ? '今天到期' : `还剩 ${d} 天`) : '未设日期';
+      const prog = subProgress(s, end);
       const cyc = CYC[s.cy] || (s.cd ? `/ ${s.cd}${s.cu}` : '/ 每月');
       return `<div class="card sub-card" data-sub="${XZ.subs.indexOf(s)}">
         <span class="dot" style="background:${colorOf(s.cat)}"></span>
         <div class="mid">
           <div class="n">${esc(s.n)}</div>
           <div class="p">${esc(s.cat || '其他')}${s.plan ? ' · ' + esc(s.plan) : ''}${s.st ? ' · ' + esc(s.st) : ''}</div>
-          <div class="due ${d !== null && d < 0 ? 'warn' : ''}">${due}</div>
+          <div class="due ${d !== null && d < 0 ? 'warn' : ''}">
+            <span class="dt">${end ? fullDate(end) : '未设日期'}</span>
+            ${end ? `<span class="track"><i style="width:${prog}%;background:${colorOf(s.cat)}"></i></span>` : ''}
+            <span class="days">${due}</span>
+          </div>
         </div>
         <div class="amt">${SIGN[s.cur] || s.cur + ' '}${money(s.a)}<small>${cyc}</small></div>
       </div>`;
@@ -1752,6 +1792,9 @@ function openSubDetail(i){
   const d = s.nd ? Math.round((new Date(s.nd + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
   const due = s.nd ? (s.nd + ' · ' + (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后')) : '未设扣款日';
   const dueShort = s.nd ? (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后') : '';
+  const end = s.ed || s.endDate || '';
+  const endDays = daysToDate(end);
+  const endText = end ? fullDate(end) + (endDays === null ? '' : endDays < 0 ? ' · 已过期 ' + (-endDays) + ' 天' : endDays === 0 ? ' · 今天到期' : ' · 还剩 ' + endDays + ' 天') : '未设置';
   const cyc = CYC[s.cy] || (s.cd ? '/ ' + s.cd + s.cu : '/ 每月');
   const color = colorOf(s.cat);
   const warn = d !== null && d <= 3;
@@ -1809,6 +1852,7 @@ function openSubDetail(i){
       </div>
 
       <div class="dcard">
+        <div class="drow"><span class="k">结束时间</span><span class="v">${esc(endText)}</span></div>
         <div class="drow"><span class="k">扣费周期</span><span class="v">${SIGN[s.cur] || s.cur}${money(s.a)} ${cyc.replace('/ ', '/ ')}</span></div>
         <div class="drow"><span class="k">分类</span><span class="v">${esc(s.cat || '其他')}</span></div>
         <div class="drow"><span class="k">状态</span><span class="v">${esc(s.st || '手动续费')}</span></div>
