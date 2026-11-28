@@ -711,7 +711,7 @@ function perYear(s){
   const v = (s.a || 0) * (RATES[s.cur] || 1);
   if (s.cy === 'year') return v;
   if (s.cy === 'quarter') return v * 4;
-  if (s.cy === 'week') return v * 52;
+  if (s.cy === 'week') return v * 52.14;
   if (s.cy === 'custom' && s.cd) {
     const unitDays = s.cu === '年' ? 365 : s.cu === '月' ? 30 : 1;
     const total = s.cd * unitDays;
@@ -1255,12 +1255,20 @@ function renderDrill(){
 }
 
 /* ===== 订阅详情 ===== */
+function normTxt(x){ return String(x || '').toLowerCase().replace(/\s+/g, ''); }
+
+// 与桌面端 subRecords 同一套规则：二级或商户出现订阅全名（相等或包含）；
+// 只写简称（长度 ≥6 且不与别的订阅同名）也认。
 function subRecs(s){
+  const n = normTxt(s.n);
+  if (!n) return [];
+  const names = XZ.subs.map(x => normTxt(x.n));
+  const rev = x => x.length >= 6 && n.indexOf(x) >= 0 && names.filter(y => y.indexOf(x) >= 0).length === 1;
   const out = [];
   allRecords().forEach((r, i) => {
     if (r[2] !== 1) return;
-    const sub = r[5] || '', mer = r[7] || '';
-    if (sub === s.n || mer.indexOf(s.n) >= 0) out.push({ i, r });
+    const sub = normTxt(r[5]), mer = normTxt(r[7]);
+    if (sub === n || sub.indexOf(n) >= 0 || mer.indexOf(n) >= 0 || rev(sub) || rev(mer)) out.push({ i, r });
   });
   return out;
 }
@@ -1295,7 +1303,8 @@ function openSubDetail(i){
       <span class="l">${Number(m.slice(5))}月</span>
     </div>`).join('');
 
-  const recRows = recs.length ? recs.slice(0, 20).map(x => {
+  const shown = recs.slice(0, 20);
+  const recRows = recs.length ? shown.map(x => {
     const r = x.r;
     const when = Number(r[0].slice(5,7)) + '月' + Number(r[0].slice(8,10)) + '日';
     return `<div class="drec" data-ri="${x.i}">
@@ -1305,7 +1314,8 @@ function openSubDetail(i){
       </div>
       <b>¥${money(r[3])}</b>
     </div>`;
-  }).join('') : '<div class="dempty">这个订阅还没有记进账本的扣款</div>';
+  }).join('') + (recs.length > 20 ? `<div class="dempty">仅显示最近 20 笔，共 ${recs.length} 笔；完整记录在电脑端「小账」查看</div>` : '')
+    : '<div class="dempty">这个订阅还没有记进账本的扣款</div>';
 
   $('#detail').innerHTML = `
     <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div></div>
@@ -1316,7 +1326,7 @@ function openSubDetail(i){
       <div class="dwhen">${esc(s.cat || '其他')}${s.plan ? ' · ' + esc(s.plan) : ''} · ${cyc.replace('/ ', '')}</div>
 
       <div class="dstats">
-        <div class="dstat"><div class="k">折合每月</div><div class="v">¥${money(monthly)}</div><div class="s">占订阅总额 ${share.toFixed(0)}%</div></div>
+        <div class="dstat"><div class="k">折合每月</div><div class="v">¥${money(monthly)}</div><div class="s">占订阅总额 ${share.toFixed(1)}%</div></div>
         <div class="dstat"><div class="k">折算每年</div><div class="v">¥${money(yearly)}</div><div class="s">按月费 ×12</div></div>
       </div>
 
