@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
+<meta name="xz-build" content="2026-11-28T18:15:44Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1183,6 +1184,11 @@ function renderSettings(){
   const logs = (cloud && C.history) ? C.history() : [];
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
+  const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
+  const buildLabel = /^\d{4}-\d\d-\d\dT/.test(buildRaw)
+    ? new Date(buildRaw).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    : '本地预览';
+  const canUpdate = /^https?:$/.test(location.protocol);
   const mode = themeMode();
   const status = !cloud ? '<span class="dot"></span>本地预览，未接云端'
     : !c.token ? '<span class="dot bad"></span>没填令牌'
@@ -1215,6 +1221,12 @@ function renderSettings(){
         <div class="set-res" id="setRes">${cloud ? (c.token ? '还没测试。点上面的按钮，会检查令牌、Gist 和账本文件。' : '先填下面的令牌，再点测试。') : '这是本地预览版，没有云端接口。'}</div>
         <button class="set-btn ghost" id="setPull" ${(!cloud || !c.token) ? 'disabled' : ''}>立即检查云端更新</button>
         <button class="set-btn ghost" id="setPush" ${(!cloud || !c.token) ? 'disabled' : ''}>上传待同步记录</button>
+      </div>
+      <div class="set-card">
+        <div class="set-h">版本</div>
+        <div class="set-row"><span class="k">当前版本</span><span class="v">${buildLabel}</span></div>
+        <div class="set-res">页面还是旧版时，点下面的按钮重新拉取最新页面。</div>
+        <button class="set-btn ghost" id="setUpdate" ${canUpdate ? '' : 'disabled'}>手动更新到最新版本</button>
       </div>
       <div class="set-card">
         <div class="set-h">同步记录${logs.length ? ' · 共 ' + logs.length + ' 次' : ''}</div>
@@ -1256,6 +1268,8 @@ function renderSettings(){
   if (pushBtn) pushBtn.onclick = pushNow;
   const saveBtn = $('#setTokenSave');
   if (saveBtn) saveBtn.onclick = saveToken;
+  const updateBtn = $('#setUpdate');
+  if (updateBtn) updateBtn.onclick = updateLatest;
   const moreBtn = $('#logMoreBtn');
   if (moreBtn) moreBtn.onclick = () => {
     const box = $('#logMore'); if (!box) return;
@@ -1340,6 +1354,25 @@ async function pushNow(){
   } finally {
     const b = $('#setPush');
     if (b) { b.disabled = false; b.textContent = '上传待同步记录'; }
+  }
+}
+
+async function updateLatest(){
+  const btn = $('#setUpdate');
+  if (!btn || btn.disabled) return;
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '正在获取最新版本…';
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(Date.now()));
+    const r = await fetch(u.toString(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const text = await r.text();
+    if (!/<html[\s>]/i.test(text)) throw new Error('返回内容不是页面');
+    location.replace(u.toString());
+  } catch (e) {
+    btn.disabled = false; btn.textContent = old;
+    toast('更新失败：' + errText(e));
   }
 }
 
