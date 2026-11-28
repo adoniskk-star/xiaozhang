@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T20:42:51Z">
+<meta name="xz-build" content="2026-11-28T20:53:12Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1593,7 +1593,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.24';
+  const APP_VER = '1.0.30';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
