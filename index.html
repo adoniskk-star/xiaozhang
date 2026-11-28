@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T18:39:40Z">
+<meta name="xz-build" content="2026-11-28T18:48:36Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1505,7 +1505,7 @@ function openSubEdit(i){
         <div class="f"><label>扣费周期</label><select id="seCycle">
           ${[['month','每月'],['quarter','每季度'],['year','每年'],['week','每周'],['buyout','买断'],['custom','自定义']].map(([v, l]) => `<option value="${v}" ${cycle === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>
-        <div class="f"><label>下次扣款</label><input type="date" id="seNext" value="${esc(s.nd || '')}"></div>
+        <div class="f" id="seNextWrap" style="${cycle === 'buyout' ? 'display:none' : ''}"><label>下次扣款</label><input type="date" id="seNext" value="${esc(s.nd || '')}"></div>
       </div>
       <div class="f" id="seCustomWrap" style="${cycle === 'custom' ? '' : 'display:none'}">
         <label>自定义周期</label>
@@ -1514,7 +1514,7 @@ function openSubEdit(i){
           <select id="seUnit">${units.map(u => `<option ${s.cu === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
         </div>
       </div>
-      <div class="f"><label>结束时间</label><input type="date" id="seEnd" value="${esc(s.ed || '')}"></div>
+      <div class="f" id="seEndWrap" style="${cycle === 'buyout' ? 'display:none' : ''}"><label>结束时间</label><input type="date" id="seEnd" value="${esc(s.ed || '')}"></div>
       <div class="f2">
         <div class="f"><label>分类</label><select id="seCat">${cats.map(c => `<option ${(s.cat || '其他') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         <div class="f"><label>状态</label><select id="seStatus">${stats.map(st => `<option ${(s.st || '手动续费') === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
@@ -1526,7 +1526,11 @@ function openSubEdit(i){
   $('#sheet').classList.add('on');
   $('#closeSubEdit').onclick = closeSheet;
   $('#seCycle').onchange = e => {
+    const buy = e.target.value === 'buyout';
     $('#seCustomWrap').style.display = e.target.value === 'custom' ? '' : 'none';
+    $('#seNextWrap').style.display = buy ? 'none' : '';
+    $('#seEndWrap').style.display = buy ? 'none' : '';
+    if (buy) { $('#seNext').value = ''; $('#seEnd').value = ''; }
   };
   $('#saveSubEdit').onclick = () => saveSubEdit(i, key);
 }
@@ -1544,8 +1548,8 @@ async function saveSubEdit(i, id){
     cycle: cycle,
     customDays: cycle === 'custom' ? Math.max(1, Number($('#seDays').value) || 1) : 0,
     customUnit: cycle === 'custom' ? $('#seUnit').value : '天',
-    nextDate: $('#seNext').value || '',
-    endDate: $('#seEnd').value || '',
+    nextDate: cycle === 'buyout' ? '' : ($('#seNext').value || ''),
+    endDate: cycle === 'buyout' ? '' : ($('#seEnd').value || ''),
     category: $('#seCat').value,
     plan: ($('#sePlan').value || '').trim(),
     status: $('#seStatus').value
@@ -1758,10 +1762,11 @@ function renderSubs(){
       <div class="meta">${subs.length} 项使用中 · 每月约 ¥${money(yearly / 12)}</div>
     </div>
     ${subs.map(s => {
-      const end = subEnd(s);
-      const d = daysToDate(end);
-      const due = end ? (d < 0 ? `已过期 ${-d} 天` : d === 0 ? '今天到期' : `还剩 ${d} 天`) : '未设日期';
-      const prog = subProgress(s, end);
+      const buy = s.cy === 'buyout';
+      const end = buy ? '' : subEnd(s);
+      const d = buy ? null : daysToDate(end);
+      const due = buy ? '永久' : end ? (d < 0 ? `已过期 ${-d} 天` : d === 0 ? '今天到期' : `还剩 ${d} 天`) : '未设日期';
+      const prog = buy ? 0 : subProgress(s, end);
       const cyc = CYC[s.cy] || (s.cd ? `/ ${s.cd}${s.cu}` : '/ 每月');
       return `<div class="card sub-card" data-sub="${XZ.subs.indexOf(s)}">
         <span class="dot" style="background:${colorOf(s.cat)}"></span>
@@ -1769,8 +1774,8 @@ function renderSubs(){
           <div class="n">${esc(s.n)}</div>
           <div class="p">${esc(s.cat || '其他')}${s.plan ? ' · ' + esc(s.plan) : ''}${s.st ? ' · ' + esc(s.st) : ''}</div>
           <div class="due ${d !== null && d < 0 ? 'warn' : ''}">
-            <span class="dt">${end ? fullDate(end) : '未设日期'}</span>
-            ${end ? `<span class="track"><i style="width:${prog}%;background:${colorOf(s.cat)}"></i></span>` : ''}
+            <span class="dt">${buy ? '买断' : end ? fullDate(end) : '未设日期'}</span>
+            ${!buy && end ? `<span class="track"><i style="width:${prog}%;background:${colorOf(s.cat)}"></i></span>` : ''}
             <span class="days">${due}</span>
           </div>
         </div>
@@ -2188,18 +2193,19 @@ function subRecs(s){
 function openSubDetail(i){
   const s = XZ.subs[i];
   if (!s) return;
+  const buy = s.cy === 'buyout';
   const yearly = perYear(s), monthly = yearly / 12;
   const total = subsYearly();
   const share = total ? yearly / total * 100 : 0;
-  const d = s.nd ? Math.round((new Date(s.nd + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
-  const due = s.nd ? (s.nd + ' · ' + (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后')) : '未设扣款日';
-  const dueShort = s.nd ? (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后') : '';
-  const end = s.ed || s.endDate || '';
+  const d = buy || !s.nd ? null : Math.round((new Date(s.nd + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
+  const due = buy ? '永久' : s.nd ? (s.nd + ' · ' + (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后')) : '未设扣款日';
+  const dueShort = buy ? '买断' : s.nd ? (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后') : '';
+  const end = buy ? '' : (s.ed || s.endDate || '');
   const endDays = daysToDate(end);
-  const endText = end ? fullDate(end) + (endDays === null ? '' : endDays < 0 ? ' · 已过期 ' + (-endDays) + ' 天' : endDays === 0 ? ' · 今天到期' : ' · 还剩 ' + endDays + ' 天') : '未设置';
+  const endText = buy ? '永久' : end ? fullDate(end) + (endDays === null ? '' : endDays < 0 ? ' · 已过期 ' + (-endDays) + ' 天' : endDays === 0 ? ' · 今天到期' : ' · 还剩 ' + endDays + ' 天') : '未设置';
   const cyc = CYC[s.cy] || (s.cd ? '/ ' + s.cd + s.cu : '/ 每月');
   const color = colorOf(s.cat);
-  const warn = d !== null && d <= 3;
+  const warn = !buy && d !== null && d <= 3;
   const recs = subRecs(s).sort((a, b) => (a.r[0] === b.r[0] ? (b.r[1] > a.r[1] ? 1 : -1) : (a.r[0] > b.r[0] ? -1 : 1)));
   const paid = recs.reduce((a, x) => a + (Number(x.r[3]) || 0), 0);
 
@@ -2247,14 +2253,14 @@ function openSubDetail(i){
 
       <div class="dnext ${warn ? 'warn' : ''}">
         <div>
-          <div class="k">下次扣款</div>
-          <div class="v">${s.nd ? esc(s.nd) : '—'}</div>
+          <div class="k">${buy ? '有效期' : '下次扣款'}</div>
+          <div class="v">${buy ? '永久' : s.nd ? esc(s.nd) : '—'}</div>
         </div>
         <div class="tag">${dueShort || '未设'}</div>
       </div>
 
       <div class="dcard">
-        <div class="drow"><span class="k">结束时间</span><span class="v">${esc(endText)}</span></div>
+        <div class="drow"><span class="k">${buy ? '有效期' : '结束时间'}</span><span class="v">${buy ? '永久' : esc(endText)}</span></div>
         <div class="drow"><span class="k">扣费周期</span><span class="v">${SIGN[s.cur] || s.cur}${money(s.a)} ${cyc.replace('/ ', '/ ')}</span></div>
         <div class="drow"><span class="k">分类</span><span class="v">${esc(s.cat || '其他')}</span></div>
         <div class="drow"><span class="k">状态</span><span class="v">${esc(s.st || '手动续费')}</span></div>
@@ -2272,7 +2278,7 @@ function openSubDetail(i){
         ${recRows}
       </div>
 
-      <div class="dnote">手机上改会保存到云端订阅补丁，刷新后仍保留。<br>桌面端订阅列表要等桌面端合并这份补丁后才会同步。</div>
+      <div class="dnote">手机上改会保存到云端订阅补丁，刷新后仍保留；桌面端下次同步会合并这份补丁。</div>
     </div>
   `;
   $('#detail').classList.add('on');
