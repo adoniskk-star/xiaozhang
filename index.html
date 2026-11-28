@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T18:25:30Z">
+<meta name="xz-build" content="2026-11-28T18:27:00Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1490,6 +1490,8 @@ function openSubEdit(i){
   const cats = Array.from(new Set(Object.keys(CAT_COLOR).concat([s.cat || '其他'])));
   const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已取消'].concat([s.st || '手动续费'])));
   const units = ['天', '周', '月', '年'];
+  $('#mask').style.zIndex = '46';
+  $('#sheet').style.zIndex = '47';
   $('#sheet').innerHTML = `
     <div class="sh-wrap">
       <div class="grab"></div>
@@ -2442,6 +2444,8 @@ function openPicker(kind, ACCS){
 function closeSheet(){
   $('#mask').classList.remove('on');
   $('#sheet').classList.remove('on');
+  $('#mask').style.zIndex = '';
+  $('#sheet').style.zIndex = '';
 }
 
 /* 流水详情 */
