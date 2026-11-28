@@ -1229,7 +1229,7 @@ function renderSettings(){
               <span class="at">${fmtWhen(x.at)}</span>
             </div>`;
           };
-          const head = logs.slice(0, 5), tail = logs.slice(5);
+          const head = logs.slice(0, 3), tail = logs.slice(3);
           return head.map(row).join('')
             + (tail.length ? `<div id="logMore" hidden>${tail.map(row).join('')}</div>
               <button class="log-more-btn" id="logMoreBtn" data-more="${tail.length}">查看更早 ${tail.length} 次</button>` : '');
