@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T19:45:38Z">
+<meta name="xz-build" content="2026-11-28T19:46:36Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -735,7 +735,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
       budget: (d && d.budget) || { total: 0, byCategory: {} },
       colors: COLORS, records: rows, subs: subs,
       taxonomy: (d && d.taxonomy && Array.isArray(d.taxonomy.cats)) ? d.taxonomy : { version: 0, updatedAt: 0, cats: [] },
-      accounts: (d && Array.isArray(d.accounts) && d.accounts.length) ? d.accounts : DEFAULT_ACCOUNTS.slice(),
+      accounts: (d && Array.isArray(d.accounts) && d.accounts.length) ? d.accounts : [],
       accountsUpdatedAt: (d && d.accountsUpdatedAt) || 0
     };
   }
@@ -1148,6 +1148,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   var cached = rd(KEY_CACHE);
   window.XZ = (cached && cached.payload) || { records: [], subs: [], budget: { total: 0, byCategory: {} }, colors: COLORS, taxonomy: { version: 0, updatedAt: 0, cats: [] }, accounts: DEFAULT_ACCOUNTS.slice(), accountsUpdatedAt: 0, updatedAt: 0 };
   applySubPatches(window.XZ);
+  applyMeta(window.XZ);
 
   // 设置页用：检查令牌、Gist、data.json 是否都能读到
   async function test() {
@@ -1326,10 +1327,10 @@ function ensureTaxo(){
   XZ.taxonomy.cats.forEach(c => {
     if (!CAT_COLOR[c.name]) CAT_COLOR[c.name] = c.color || '#8c8578';
   });
-  if (!Array.isArray(XZ.accounts) || !XZ.accounts.length) {
+  if (!Array.isArray(XZ.accounts) || !XZ.accounts.length || !Number(XZ.accountsUpdatedAt)) {
     const used = [];
     (XZ.records || []).forEach(r => { if (r && r[6]) used.push(r[6]); });
-    XZ.accounts = [...new Set(DEFAULT_ACCOUNTS.concat(used))];
+    XZ.accounts = [...new Set(DEFAULT_ACCOUNTS.concat(XZ.accounts || [], used))];
   }
 }
 function catsOfKind(kind){
