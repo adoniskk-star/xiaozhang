@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T19:44:05Z">
+<meta name="xz-build" content="2026-11-28T19:45:38Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1326,7 +1326,11 @@ function ensureTaxo(){
   XZ.taxonomy.cats.forEach(c => {
     if (!CAT_COLOR[c.name]) CAT_COLOR[c.name] = c.color || '#8c8578';
   });
-  if (!Array.isArray(XZ.accounts) || !XZ.accounts.length) XZ.accounts = DEFAULT_ACCOUNTS.slice();
+  if (!Array.isArray(XZ.accounts) || !XZ.accounts.length) {
+    const used = [];
+    (XZ.records || []).forEach(r => { if (r && r[6]) used.push(r[6]); });
+    XZ.accounts = [...new Set(DEFAULT_ACCOUNTS.concat(used))];
+  }
 }
 function catsOfKind(kind){
   ensureTaxo();
