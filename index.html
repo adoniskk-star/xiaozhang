@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T20:33:07Z">
+<meta name="xz-build" content="2026-11-28T20:37:54Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -425,6 +425,8 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .set-row .k{color:var(--sub);flex:0 0 auto}
 .set-row .v{color:var(--ink);text-align:right;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .set-row .v.warn{color:var(--exp)}
+.set-row.ver .ver-main{display:flex;align-items:center;gap:8px}
+.set-row.ver .build{color:var(--sub);font-size:12px}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#b9b0a3;margin-right:6px;vertical-align:1px}
 .dot.ok{background:var(--inc)}
 .dot.bad{background:var(--exp)}
@@ -1692,7 +1694,7 @@ function renderSettings(){
       </div>
       <div class="set-card">
         <div class="set-h">版本</div>
-        <div class="set-row"><span class="k">当前版本</span><span class="v">v${APP_VER} · ${buildLabel}</span></div>
+        <div class="set-row ver"><span class="ver-main"><span class="k">当前版本</span><span class="v">v${APP_VER}</span></span><span class="v build">${buildLabel}</span></div>
         <div class="set-res">页面还是旧版时，点下面的按钮重新拉取最新页面。</div>
         <button class="set-btn ghost" id="setUpdate" ${canUpdate ? '' : 'disabled'}>手动更新到最新版本</button>
       </div>
