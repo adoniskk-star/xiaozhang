@@ -465,7 +465,8 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
         r.sub || '',
         r.account || '',
         r.merchant || '',
-        r.excluded ? 1 : 0
+        r.excluded ? 1 : 0,
+        r.mobileId || ''
       ]);
     }
     rows.sort(function (a, b) { return a[0] === b[0] ? (b[1] > a[1] ? 1 : -1) : (a[0] > b[0] ? -1 : 1); });
@@ -496,6 +497,7 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
       }
     }
     if (!best) throw new Error('这个账号下没找到含 data.json 的 Gist，先在电脑端点一次「立即同步」');
+    rememberRaw(best);
     return best.id;
   }
 
@@ -518,6 +520,7 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
       throw new Error('HTTP ' + res.status);
     }
     var meta = await res.json();
+    rememberRaw(meta);
     var f = meta.files && (meta.files['data.json'] || meta.files['xiaozhang-data.json']);
     if (!f) throw new Error('这个 Gist 里没有 data.json');
     var txt = (!f.truncated && f.content) ? f.content : '';
@@ -531,12 +534,101 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
     if (!txt) throw new Error('云端返回空内容');
     var data;
     try { data = JSON.parse(txt); } catch (e) { throw new Error('账本内容不完整，先在电脑端点一次「立即同步」再刷新'); }
-    return convert(data);
+    var out = convert(data);
+    pruneQueue(out);
+    return out;
+  }
+
+  var KEY_ADDED = 'xz.mobile.added';
+  var KEY_DEL = 'xz.mobile.del';
+
+  function rememberRaw(meta) {
+    if (!meta || !meta.html_url) return;
+    var c = cfg();
+    c.raw = String(meta.html_url).replace('gist.github.com', 'gist.githubusercontent.com') + '/raw/';
+    wr(KEY_CFG, c);
+  }
+
+  // 手机自己记的账：已经并进 data.json 的（带 mobileId）就不再显示/不再上传
+  function pruneQueue(payload) {
+    var known = {};
+    ((payload && payload.records) || []).forEach(function (r) { if (r && r[9]) known[r[9]] = 1; });
+    var arr = rd(KEY_ADDED) || [];
+    if (!Array.isArray(arr)) return;
+    var keep = arr.filter(function (x) { return !(x && x.id && known[x.id]); });
+    if (keep.length !== arr.length) wr(KEY_ADDED, keep);
+    var del = rd(KEY_DEL) || [];
+    var keepDel = del.filter(function (id) { return !known[id]; });
+    if (keepDel.length !== del.length) wr(KEY_DEL, keepDel);
+  }
+
+  function pendingQueue() {
+    var known = {};
+    ((window.XZ && window.XZ.records) || []).forEach(function (r) { if (r && r[9]) known[r[9]] = 1; });
+    return (rd(KEY_ADDED) || []).filter(function (x) { return x && x.id && !known[x.id]; });
+  }
+
+  async function ensureRaw() {
+    var c = cfg();
+    if (c.raw) return c.raw;
+    var arr = await (await fetch('https://api.github.com/gists?per_page=100', {
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }
+    })).json();
+    for (var i = 0; i < (arr || []).length; i++) {
+      if (arr[i].id === c.gist) { rememberRaw(arr[i]); break; }
+    }
+    return cfg().raw || '';
+  }
+
+  async function fetchQueue() {
+    var base = await ensureRaw();
+    if (!base) return [];
+    var res = await fetch(base + 'mobile-added.json?t=' + Date.now(), { cache: 'no-store' });
+    if (res.status === 404) return [];
+    if (!res.ok) return [];
+    var txt = await res.text();
+    if (!txt.trim()) return [];
+    var j = JSON.parse(txt);
+    return Array.isArray(j) ? j : (j.items || []);
+  }
+
+  // 把手机本地新增写到 Gist 的 mobile-added.json，桌面端下次同步会合并进 data.json
+  async function pushQueue() {
+    var c = cfg();
+    if (!c.token) return 0;
+    if (!c.gist) {
+      c.gist = await resolveGist(c.token);
+      wr(KEY_CFG, c);
+    }
+    var local = pendingQueue();
+    if (!local.length && !(rd(KEY_DEL) || []).length) return 0;
+    var del = rd(KEY_DEL) || [];
+    var delSet = {};
+    del.forEach(function (id) { delSet[id] = 1; });
+    var remote = [];
+    try { remote = await fetchQueue(); } catch (e) {}
+    var known = {};
+    ((window.XZ && window.XZ.records) || []).forEach(function (r) { if (r && r[9]) known[r[9]] = 1; });
+    var map = {};
+    remote.concat(local).forEach(function (x) { if (x && x.id && !known[x.id] && !delSet[x.id]) map[x.id] = x; });
+    var items = Object.keys(map).map(function (k) { return map[k]; });
+    var res = await fetch('https://api.github.com/gists/' + c.gist, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { 'mobile-added.json': { content: JSON.stringify({ items: items, updatedAt: Date.now() }) } } })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    wr(KEY_DEL, []);
+    return local.length;
   }
 
   var cached = rd(KEY_CACHE);
   window.XZ = (cached && cached.payload) || { records: [], subs: [], budget: { total: 0, byCategory: {} }, colors: COLORS, updatedAt: 0 };
-  window.__xzCloud = { pull: pull, cfg: cfg, cache: function () { return rd(KEY_CACHE); }, KEY_CFG: KEY_CFG, KEY_CACHE: KEY_CACHE };
+  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, del: function (id) {
+    if (!id) return;
+    var a = rd(KEY_DEL) || [];
+    if (a.indexOf(id) < 0) { a.push(id); wr(KEY_DEL, a); }
+  }, cache: function () { return rd(KEY_CACHE); }, KEY_CFG: KEY_CFG, KEY_CACHE: KEY_CACHE };
 
   function ui() {
     var old = document.getElementById('xzSetup');
@@ -577,6 +669,7 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
   function boot() {
     var c = cfg();
     var hasCache = !!(cached && cached.payload && cached.payload.records && cached.payload.records.length);
+    if (hasCache) pruneQueue(cached.payload);
     if (!hasCache) {
       if (!c.token) { ui(); return; }
       var box = document.createElement('div');
@@ -647,6 +740,29 @@ const S = {
 function thisMonth(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); }
 function loadLocal(){ try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]'); } catch(e){ return []; } }
 function saveLocal(){ _localRows = null; localStorage.setItem(LOCAL_KEY, JSON.stringify(S.added)); }
+
+/* 手机记的账自动上传：写到 Gist 的 mobile-added.json，排队等电脑合并 */
+let queueTimer = null, queueBusy = false;
+function scheduleQueuePush(){
+  if (!(window.__xzCloud && __xzCloud.pushQueue) || !__xzCloud.cfg().token) return;
+  clearTimeout(queueTimer);
+  queueTimer = setTimeout(pushQueueNow, 1200);
+}
+async function pushQueueNow(){
+  if (queueBusy) { scheduleQueuePush(); return; }
+  queueBusy = true;
+  try {
+    const n = await __xzCloud.pushQueue();
+    if (n) toast('已上传 ' + n + ' 笔，电脑同步后并入账本');
+  } catch (e) {
+    toast('上传失败，稍后自动重试');
+    clearTimeout(queueTimer);
+    queueTimer = setTimeout(pushQueueNow, 20000);
+  } finally {
+    queueBusy = false;
+  }
+}
+
 function colorOf(cat){ return CAT_COLOR[cat] || '#8c8578'; }
 function money(v){
   const n = Math.abs(Number(v) || 0);
@@ -670,7 +786,7 @@ function daysLeft(m){
 // 缓存一份本地行，保证同一次渲染里 allRecords() 返回相同对象引用（列表要用 indexOf 取 key）
 let _localRows = null;
 function localRows(){
-  if (!_localRows) _localRows = S.added.map(r => [r.d, r.t, r.k, r.a, r.c, r.s, r.acc, r.m, 0]);
+  if (!_localRows) _localRows = S.added.map(r => [r.d, r.t, r.k, r.a, r.c, r.s, r.acc, r.m, 0, r.id || '']);
   return _localRows;
 }
 function allRecords(){
@@ -1574,8 +1690,11 @@ function openDetail(key){
     };
     $('#dDel').onclick = () => {
       if (!window.confirm('删除这一笔？删掉就找不回来了')) return;
+      const l = S.added[key];
+      if (l && l.id && window.__xzCloud && __xzCloud.del) __xzCloud.del(l.id);
       S.added.splice(key, 1);
       saveLocal();
+      scheduleQueuePush();
       closeDetail();
       toast('已删除');
       renderAll();
@@ -1596,11 +1715,14 @@ function saveRecord(){
   };
   if (A.editIdx >= 0) {
     const old = S.added[A.editIdx];
-    S.added[A.editIdx] = Object.assign({}, old, row);
+    S.added[A.editIdx] = Object.assign({}, old, row, { ct: Date.now() });
   } else {
+    row.id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    row.ct = Date.now();
     S.added.unshift(row);
   }
   saveLocal();
+  scheduleQueuePush();
   const edit = A.editIdx >= 0;
   closeSheet();
   toast((edit ? '已更新 · ¥' : '记下了 · ¥') + money(amt));
@@ -1664,6 +1786,12 @@ if (['list','subs','insight'].includes(hash)) S.view = hash;
 renderAll();
 switchView(S.view);
 if (hash === 'add') setTimeout(openSheet, 60);
+
+// 有没传上去的记录就补一次；切回页面时也重试
+if (window.__xzCloud && __xzCloud.cfg().token) setTimeout(pushQueueNow, 1500);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && window.__xzCloud && __xzCloud.cfg().token) scheduleQueuePush();
+});
 </script>
 </body>
 </html>
