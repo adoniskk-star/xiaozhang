@@ -222,6 +222,34 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
   color:var(--exp);font:inherit;font-size:15.5px;margin-top:10px;cursor:pointer}
 .dnote{font-size:12px;color:var(--muted);text-align:center;line-height:1.65;margin-top:16px}
 
+/* 订阅详情：双指标 / 下次扣款 / 走势 / 记录 */
+.dstats{display:flex;gap:10px;margin-top:20px}
+.dstat{flex:1;background:#fff;border:1px solid var(--hair);border-radius:14px;padding:13px 14px 12px}
+.dstat .k{font-size:11.5px;color:var(--sub)}
+.dstat .v{font-family:"Times New Roman","Songti SC",serif;font-size:21px;color:var(--ink);margin-top:3px;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.dstat .s{font-size:11px;color:var(--muted);margin-top:3px}
+.dnext{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--hair);border-radius:14px;padding:13px 16px;margin-top:10px}
+.dnext .k{font-size:11.5px;color:var(--sub)}
+.dnext .v{font-size:15px;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
+.dnext .tag{font-size:12px;color:var(--accent-ink);background:rgba(43,90,134,.08);border-radius:999px;padding:5px 11px;flex:0 0 auto}
+.dnext.warn .tag{color:#a8382d;background:rgba(168,56,45,.09)}
+.dsec{background:#fff;border:1px solid var(--hair);border-radius:16px;margin-top:14px;padding:14px 16px 10px}
+.dsec-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;font-weight:500;color:var(--ink);margin-bottom:6px}
+.dsec-h .m{font-size:11.5px;font-weight:400;color:var(--muted)}
+.dbars{display:flex;align-items:flex-end;gap:8px;height:104px;padding:6px 2px 0}
+.dbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
+.dbar .v{font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dbar i{display:block;width:100%;max-width:22px;border-radius:3px 3px 0 0;background:#ddd4c5}
+.dbar.on i{background:var(--accent)}
+.dbar .l{font-size:10px;color:var(--muted)}
+.dempty{font-size:12px;color:var(--muted);text-align:center;padding:16px 0}
+.drec{display:flex;align-items:baseline;gap:12px;padding:11px 0;position:relative}
+.drec+.drec::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:var(--hair)}
+.drec .dd{flex:1;min-width:0}
+.drec .l1{font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+.drec .l2{font-size:11.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drec b{font-size:13.5px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;flex:0 0 auto}
+
 /* 洞察（年度账单） */
 .trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
 .trio .cell{padding:12px 12px 13px}
@@ -1227,6 +1255,16 @@ function renderDrill(){
 }
 
 /* ===== 订阅详情 ===== */
+function subRecs(s){
+  const out = [];
+  allRecords().forEach((r, i) => {
+    if (r[2] !== 1) return;
+    const sub = r[5] || '', mer = r[7] || '';
+    if (sub === s.n || mer.indexOf(s.n) >= 0) out.push({ i, r });
+  });
+  return out;
+}
+
 function openSubDetail(i){
   const s = XZ.subs[i];
   if (!s) return;
@@ -1235,8 +1273,39 @@ function openSubDetail(i){
   const share = total ? yearly / total * 100 : 0;
   const d = s.nd ? Math.round((new Date(s.nd + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
   const due = s.nd ? (s.nd + ' · ' + (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后')) : '未设扣款日';
+  const dueShort = s.nd ? (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后') : '';
   const cyc = CYC[s.cy] || (s.cd ? '/ ' + s.cd + s.cu : '/ 每月');
   const color = colorOf(s.cat);
+  const warn = d !== null && d <= 3;
+  const recs = subRecs(s).sort((a, b) => (a.r[0] === b.r[0] ? (b.r[1] > a.r[1] ? 1 : -1) : (a.r[0] > b.r[0] ? -1 : 1)));
+  const paid = recs.reduce((a, x) => a + (Number(x.r[3]) || 0), 0);
+
+  // 近 6 个月扣款
+  const ym = [];
+  const now = new Date();
+  for (let k = 5; k >= 0; k--) {
+    const dt = new Date(now.getFullYear(), now.getMonth() - k, 1);
+    ym.push(dt.getFullYear() + '-' + pad(dt.getMonth() + 1));
+  }
+  const vals = ym.map(m => recs.filter(x => String(x.r[0]).slice(0, 7) === m).reduce((a, x) => a + (Number(x.r[3]) || 0), 0));
+  const mx = Math.max(1, ...vals);
+  const bars = ym.map((m, k) => `<div class="dbar ${m === thisMonth() ? 'on' : ''}">
+      <span class="v">${vals[k] ? (vals[k] >= 1000 ? (vals[k] / 1000).toFixed(1) + 'k' : String(Math.round(vals[k]))) : ''}</span>
+      <i style="height:${Math.max(3, Math.round(vals[k] / mx * 100))}%"></i>
+      <span class="l">${Number(m.slice(5))}月</span>
+    </div>`).join('');
+
+  const recRows = recs.length ? recs.slice(0, 20).map(x => {
+    const r = x.r;
+    const when = Number(r[0].slice(5,7)) + '月' + Number(r[0].slice(8,10)) + '日';
+    return `<div class="drec" data-ri="${x.i}">
+      <div class="dd">
+        <div class="l1">${when}${r[1] ? ' ' + r[1].slice(0,2) + ':' + r[1].slice(2) : ''}</div>
+        <div class="l2">${esc(r[4] || '其他')} · ${esc(r[6] || '未填账户')}${r[7] ? ' · ' + esc(r[7]) : ''}</div>
+      </div>
+      <b>¥${money(r[3])}</b>
+    </div>`;
+  }).join('') : '<div class="dempty">这个订阅还没有记进账本的扣款</div>';
 
   $('#detail').innerHTML = `
     <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div></div>
@@ -1244,22 +1313,47 @@ function openSubDetail(i){
       <div class="dtile" style="background:${color}22"><span class="ch" style="color:${color}">${esc((s.n || '?').slice(0, 1))}</span></div>
       <div class="damt"><em>${SIGN[s.cur] || s.cur}</em><span class="n">${money(s.a)}</span></div>
       <div class="dcat">${esc(s.n)}</div>
-      <div class="dwhen">${esc(s.plan || '')}${s.plan ? ' · ' : ''}${cyc.replace('/ ', '')}</div>
+      <div class="dwhen">${esc(s.cat || '其他')}${s.plan ? ' · ' + esc(s.plan) : ''} · ${cyc.replace('/ ', '')}</div>
+
+      <div class="dstats">
+        <div class="dstat"><div class="k">折合每月</div><div class="v">¥${money(monthly)}</div><div class="s">占订阅总额 ${share.toFixed(0)}%</div></div>
+        <div class="dstat"><div class="k">折算每年</div><div class="v">¥${money(yearly)}</div><div class="s">按月费 ×12</div></div>
+      </div>
+
+      <div class="dnext ${warn ? 'warn' : ''}">
+        <div>
+          <div class="k">下次扣款</div>
+          <div class="v">${s.nd ? esc(s.nd) : '—'}</div>
+        </div>
+        <div class="tag">${dueShort || '未设'}</div>
+      </div>
 
       <div class="dcard">
+        <div class="drow"><span class="k">扣费周期</span><span class="v">${SIGN[s.cur] || s.cur}${money(s.a)} ${cyc.replace('/ ', '/ ')}</span></div>
         <div class="drow"><span class="k">分类</span><span class="v">${esc(s.cat || '其他')}</span></div>
-        <div class="drow"><span class="k">扣费周期</span><span class="v">${cyc.replace('/ ', '')}</span></div>
-        <div class="drow"><span class="k">折算每年</span><span class="v">¥${money(yearly)}</span></div>
-        <div class="drow"><span class="k">折合每月</span><span class="v">¥${money(monthly)}</span></div>
-        <div class="drow"><span class="k">占订阅总额</span><span class="v">${share.toFixed(0)}%</span></div>
-        <div class="drow"><span class="k">下次扣款</span><span class="v">${esc(due)}</span></div>
-        <div class="drow"><span class="k">状态</span><span class="v">${esc(s.st || '—')}</span></div>
+        <div class="drow"><span class="k">状态</span><span class="v">${esc(s.st || '手动续费')}</span></div>
+        ${s.plan ? `<div class="drow"><span class="k">套餐</span><span class="v">${esc(s.plan)}</span></div>` : ''}
+        <div class="drow"><span class="k">占订阅总额</span><span class="v">${share.toFixed(1)}%</span></div>
       </div>
-      <div class="dnote">订阅信息以桌面端为准，手机上只读。<br>要改金额、周期或续费状态，在桌面端「小账」里改。</div>
+
+      <div class="dsec">
+        <div class="dsec-h"><span>近 6 个月扣款</span><span class="m">${recs.length ? '累计 ¥' + money(paid) : '暂无记录'}</span></div>
+        ${recs.length ? `<div class="dbars">${bars}</div>` : '<div class="dempty">还没有记账记录</div>'}
+      </div>
+
+      <div class="dsec">
+        <div class="dsec-h"><span>扣款记录</span><span class="m">${recs.length} 笔</span></div>
+        ${recRows}
+      </div>
+
+      <div class="dnote">订阅信息以桌面端为准，手机上只读。<br>要改金额、周期或状态，在桌面端「小账」里改。</div>
     </div>
   `;
   $('#detail').classList.add('on');
   $('#dBack').onclick = closeDetail;
+  $('#detail').querySelectorAll('.drec').forEach(el => {
+    el.onclick = () => openDetail(Number(el.dataset.ri));
+  });
 }
 
 /* ========== 交互 ========== */
