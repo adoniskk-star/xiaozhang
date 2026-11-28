@@ -38,6 +38,7 @@
   --head-bg:rgba(247,244,238,.94);
   --tab-bg:rgba(253,251,247,.74); --tab-brd:rgba(31,27,22,.12);
   --tab-shadow:0 10px 30px rgba(31,27,22,.14),inset 0 1px 0 rgba(255,255,255,.7);
+  --halo-bg:rgba(253,251,247,.24); --halo-brd:rgba(31,27,22,.08);
   --on-accent:#fbf9f4;
 }
 html[data-theme="dark"]{
@@ -50,6 +51,7 @@ html[data-theme="dark"]{
   --head-bg:rgba(9,16,14,.76);
   --tab-bg:rgba(18,29,25,.62); --tab-brd:rgba(255,255,255,.10);
   --tab-shadow:0 14px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.05);
+  --halo-bg:rgba(42,63,54,.20); --halo-brd:rgba(255,255,255,.055);
   --on-accent:#05241c;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -96,7 +98,7 @@ html[data-theme="dark"] .app{background:transparent}
   height:30px;padding:0 12px;font:inherit;font-size:12.5px;color:var(--sub);display:flex;align-items:center;gap:6px;
 }
 
-main{flex:1;padding:4px 16px calc(104px + env(safe-area-inset-bottom))}
+main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
 .view{display:none;animation:in .18s ease both}
 .view.on{display:block}
 .view.noanim{animation:none}
@@ -340,20 +342,33 @@ main{flex:1;padding:4px 16px calc(104px + env(safe-area-inset-bottom))}
 .chead{display:grid;grid-template-columns:40px 1fr 1fr 74px;gap:6px;padding:10px 16px 6px;font-size:10.5px;color:var(--muted)}
 .chead .r{text-align:right}
 
-/* 底部 tab：悬浮毛玻璃胶囊 */
+/* 底部 tab：圆弧玻璃光晕 + 内层毛玻璃胶囊 */
 .tabbar{
-  position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);
-  width:calc(100% - 20px);max-width:420px;z-index:30;
-  background:var(--tab-bg);border:1px solid var(--tab-brd);border-radius:22px;
-  backdrop-filter:blur(20px) saturate(1.45);-webkit-backdrop-filter:blur(20px) saturate(1.45);
-  box-shadow:var(--tab-shadow);
-  padding:6px 7px;
+  position:fixed;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:calc(100% - 40px);max-width:400px;z-index:30;
+  background:transparent;border:0;border-radius:28px;
+  padding:7px 6px;
   display:grid;grid-template-columns:repeat(5,1fr);align-items:center;
+  isolation:isolate;
+}
+.tabbar::before{
+  content:'';position:absolute;left:-8px;right:-8px;top:-12px;height:390px;pointer-events:none;
+  border-radius:50%;background:var(--halo-bg);border:1px solid var(--halo-brd);
+  backdrop-filter:blur(28px) saturate(1.3);-webkit-backdrop-filter:blur(28px) saturate(1.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+  z-index:-2;
+}
+.tabbar::after{
+  content:'';position:absolute;inset:0;pointer-events:none;border-radius:28px;
+  background:var(--tab-bg);border:1px solid var(--tab-brd);box-shadow:var(--tab-shadow);
+  backdrop-filter:blur(20px) saturate(1.45);-webkit-backdrop-filter:blur(20px) saturate(1.45);
+  z-index:-1;
 }
 .tabbar button{
   border:0;background:transparent;font:inherit;color:var(--muted);font-size:11px;
-  display:flex;flex-direction:column;align-items:center;gap:3px;height:48px;justify-content:center;cursor:pointer;
-  border-radius:14px;transition:color .18s ease,background .18s ease
+  display:flex;flex-direction:column;align-items:center;gap:3px;height:50px;justify-content:center;cursor:pointer;
+  border-radius:15px;transition:color .18s ease,background .18s ease;
+  position:relative;z-index:1
 }
 .tabbar button.on{color:var(--accent-ink)}
 .tabbar button.on svg{
