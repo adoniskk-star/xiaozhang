@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T19:46:36Z">
+<meta name="xz-build" content="2026-11-28T19:47:03Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -727,7 +727,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
         id: s.id || '', sv: Number(s.updatedAt) || 0,
         n: s.name, a: Number(s.amount) || 0, cur: s.currency || 'CNY', cy: s.cycle,
         cd: s.customDays || 0, cu: s.customUnit || '', nd: s.nextDate || '', st: s.status || '',
-        ed: s.endDate || '', cat: s.category || '', plan: s.plan || ''
+        ed: s.endDate || '', cat: s.category || '', plan: s.plan || '', acc: s.account || ''
       };
     });
     return {
@@ -1330,6 +1330,7 @@ function ensureTaxo(){
   if (!Array.isArray(XZ.accounts) || !XZ.accounts.length || !Number(XZ.accountsUpdatedAt)) {
     const used = [];
     (XZ.records || []).forEach(r => { if (r && r[6]) used.push(r[6]); });
+    (XZ.subs || []).forEach(s => { if (s && s.acc) used.push(s.acc); });
     XZ.accounts = [...new Set(DEFAULT_ACCOUNTS.concat(XZ.accounts || [], used))];
   }
 }
