@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T20:04:41Z">
+<meta name="xz-build" content="2026-11-28T20:20:37Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -923,7 +923,9 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   function applyMeta(payload) {
     if (!payload) return payload;
     var m = metaStore();
-    if (m.taxonomy && Array.isArray(m.taxonomy.cats) && (Number(m.taxonomy.updatedAt) || 0) >= (Number(payload.taxonomy && payload.taxonomy.updatedAt) || 0)) {
+    var mSubs = m.taxonomy && Array.isArray(m.taxonomy.cats) ? m.taxonomy.cats.reduce(function (a, c) { return a + ((c.subs || []).length); }, 0) : 0;
+    var pSubs = payload.taxonomy && Array.isArray(payload.taxonomy.cats) ? payload.taxonomy.cats.reduce(function (a, c) { return a + ((c.subs || []).length); }, 0) : 0;
+    if (m.taxonomy && Array.isArray(m.taxonomy.cats) && (Number(m.taxonomy.updatedAt) || 0) >= (Number(payload.taxonomy && payload.taxonomy.updatedAt) || 0) && (mSubs > 0 || pSubs === 0)) {
       payload.taxonomy = m.taxonomy;
     }
     if (m.accounts && (Number(m.accountsUpdatedAt) || 0) >= (Number(payload.accountsUpdatedAt) || 0)) {
@@ -947,7 +949,9 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   async function mergeMeta(remote) {
     if (!remote || typeof remote !== 'object') return;
     var st = metaStore(), changed = false;
-    if (remote.taxonomy && Array.isArray(remote.taxonomy.cats) && (Number(remote.taxonomy.updatedAt) || 0) > (Number(st.taxonomy && st.taxonomy.updatedAt) || 0)) {
+    var rSubs = remote.taxonomy && Array.isArray(remote.taxonomy.cats) ? remote.taxonomy.cats.reduce(function (a, c) { return a + ((c.subs || []).length); }, 0) : 0;
+    var stSubs = st.taxonomy && Array.isArray(st.taxonomy.cats) ? st.taxonomy.cats.reduce(function (a, c) { return a + ((c.subs || []).length); }, 0) : 0;
+    if (remote.taxonomy && Array.isArray(remote.taxonomy.cats) && (Number(remote.taxonomy.updatedAt) || 0) > (Number(st.taxonomy && st.taxonomy.updatedAt) || 0) && (rSubs > 0 || stSubs === 0)) {
       st.taxonomy = remote.taxonomy; changed = true;
     }
     if (remote.accounts && (Number(remote.accountsUpdatedAt) || 0) > (Number(st.accountsUpdatedAt) || 0)) {
@@ -1155,6 +1159,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
 
   var cached = rd(KEY_CACHE);
   window.XZ = (cached && cached.payload) || { records: [], subs: [], budget: { total: 0, byCategory: {} }, colors: COLORS, taxonomy: { version: 0, updatedAt: 0, cats: [] }, accounts: DEFAULT_ACCOUNTS.slice(), accountsUpdatedAt: 0, updatedAt: 0 };
+  if (cached && cached.payload) window.XZ.__ready = true;
   applySubPatches(window.XZ);
   applyMeta(window.XZ);
 
@@ -1371,6 +1376,7 @@ function subsOfCat(cat){
   return c && Array.isArray(c.subs) ? c.subs : [];
 }
 function saveMetaLocal(){
+  if (!XZ || !XZ.__ready) { toast('账本还没加载完，先不要改分类或账户'); return false; }
   XZ.taxonomy = TAXO;
   XZ.taxonomy.updatedAt = Date.now();
   if (window.__xzCloud && window.__xzCloud.saveMeta) {
