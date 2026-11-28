@@ -114,6 +114,33 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
 .cat .b{grid-area:b;height:3px;border-radius:2px;position:relative;overflow:hidden}
 .cat .b::before{content:'';position:absolute;inset:0;background:var(--hair)}
 .cat .b::after{content:'';position:absolute;left:0;top:0;height:3px;width:var(--p);background:var(--c);opacity:.6}
+.cat[data-cat]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cat[data-cat]:active .n{color:var(--accent-ink)}
+.cat .v .chev{font-style:normal;color:var(--muted);margin-left:4px;font-size:12px}
+
+/* 下钻页 */
+.drill-h{display:flex;align-items:center;gap:10px;margin:4px 0 12px}
+.drill-h button{width:32px;height:32px;border-radius:50%;border:1px solid var(--hair);background:#fff;color:var(--ink);font-size:15px;line-height:1;cursor:pointer;flex:0 0 32px}
+.drill-h .t{font-size:12px;color:var(--muted)}
+.drill-hero{padding:18px;margin-top:2px;position:relative}
+.drill-hero .k{font-size:11.5px;color:var(--muted)}
+.drill-hero .v{font-size:28px;font-weight:500;margin-top:4px}
+.drill-hero .v small{font-size:13px;color:var(--muted);font-weight:400;margin-left:6px}
+.drill-hero .cmp{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+.drill-hero .cmp b{font-weight:500}
+.drill-hero .cmp .up{color:var(--exp)} .drill-hero .cmp .down{color:var(--inc)}
+.catdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.mini{padding:8px 16px 12px}
+.mini .li{display:flex;align-items:baseline;gap:8px;font-size:13px;padding:9px 0;position:relative}
+.mini .li+.li::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:var(--hair)}
+.mini .li .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.mini .li .c{font-size:11px;color:var(--muted)}
+.mini .li .a{font-variant-numeric:tabular-nums;color:var(--ink)}
+.sub-card[data-sub]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sub-card[data-sub]:active{opacity:.7}
+.allcats{padding:10px 4px 0;text-align:center}
+.allcats button{border:1px solid var(--hair2);background:#fff;border-radius:12px;padding:9px 14px;font:inherit;font-size:12.5px;color:var(--sub);cursor:pointer}
+.allcats button:active{background:var(--raised)}
 
 /* 流水 */
 .toolbar{display:flex;align-items:center;gap:8px;margin:8px 0 12px}
@@ -352,6 +379,7 @@ main{flex:1;padding:4px 16px calc(78px + env(safe-area-inset-bottom))}
     <section class="view" id="view-list"></section>
     <section class="view" id="view-subs"></section>
     <section class="view" id="view-insight"></section>
+    <section class="view" id="view-cat"></section>
   </main>
 
   <nav class="tabbar">
@@ -628,8 +656,8 @@ function sum(rows, type){ return rows.filter(r => r[2] === type && !r[8]).reduce
 function renderAll(){
   _localRows = null;
   $('#monthText').textContent = S.month.replace('-', '年') + '月';
-  $('#pageTitle').textContent = { home:'首页', list:'流水', subs:'订阅', insight:'洞察' }[S.view];
-  renderHome(); renderList(); renderSubs(); renderInsight();
+  $('#pageTitle').textContent = { home:'首页', list:'流水', subs:'订阅', insight:'洞察', cat:'分类' }[S.view];
+  renderHome(); renderList(); renderSubs(); renderInsight(); renderDrill();
   renderMeta();
 }
 
@@ -641,6 +669,7 @@ function renderMeta(){
   if (S.view === 'home') el.textContent = monthLabel(m) + ' · ' + recs.length + ' 笔';
   else if (S.view === 'list') el.textContent = monthLabel(m) + ' · ' + recs.length + ' 笔';
   else if (S.view === 'subs') el.textContent = XZ.subs.length + ' 个在订 · 每年 ¥' + money(subsYearly());
+  else if (S.view === 'cat') el.textContent = S._drillLabel || '';
   else el.textContent = S._insightLabel || (S.year + ' 年');
 }
 function monthLabel(m){
@@ -688,9 +717,14 @@ function renderHome(){
   recs.filter(r => r[2] === 1 && !r[8]).forEach(r => byCat.set(r[4], (byCat.get(r[4]) || 0) + r[3]));
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const catTotal = [...byCat.values()].reduce((a, b) => a + b, 0);
+  const mFrom = m + '-01';
+  const mTo = m === thisMonth() ? today() : m + '-' + pad(daysInMonth(m));
+  const pm = monthAdd(m, -1);
+  const mPrevFrom = pm + '-01';
+  const mPrevTo = pm + '-' + pad(daysInMonth(pm));
 
   $('#view-home').innerHTML = `
-    <div class="card hero">
+    <div class="card hero" data-hero="1">
       <div class="lb">${heroLabel}</div>
       <div class="big"><em>¥</em><b>${heroValue.split('.')[0]}<i>.${heroValue.split('.')[1]}</i></b></div>
       <div class="pill ${tone}"><span class="d"></span>${toneText}</div>
@@ -709,10 +743,10 @@ function renderHome(){
     <div class="sec-head"><h3>本月分类</h3><a class="more" data-go="insight">洞察</a></div>
     <div class="card cats">
       ${cats.length ? cats.map(([n, v]) => `
-        <div class="cat" style="--p:${catTotal ? Math.round(v/catTotal*100) : 0}%;--c:${colorOf(n)}">
+        <div class="cat" data-cat="${esc(n)}" data-from="${mFrom}" data-to="${mTo}" data-label="${esc(monthLabel(m))}" data-pf="${mPrevFrom}" data-pt="${mPrevTo}" data-back="home" style="--p:${catTotal ? Math.round(v/catTotal*100) : 0}%;--c:${colorOf(n)}">
           <span class="dot" style="background:${colorOf(n)}"></span>
           <span class="n">${esc(n)}</span>
-          <span class="v">¥${money(v)}<em>${catTotal ? Math.round(v/catTotal*100) : 0}%</em></span>
+          <span class="v">¥${money(v)}<em>${catTotal ? Math.round(v/catTotal*100) : 0}%</em><i class="chev">›</i></span>
           <span class="b"></span>
         </div>`).join('') : '<div class="empty">本月还没支出</div>'}
     </div>
@@ -793,7 +827,7 @@ function renderSubs(){
       const d = s.nd ? Math.round((new Date(s.nd + 'T00:00:00') - new Date(todayStr + 'T00:00:00')) / 86400000) : null;
       const due = s.nd ? (d < 0 ? `已过期 ${-d} 天` : d === 0 ? '今天扣款' : `${s.nd.slice(5).replace('-','月')}日 · ${d} 天后`) : '未设扣款日';
       const cyc = CYC[s.cy] || (s.cd ? `/ ${s.cd}${s.cu}` : '/ 每月');
-      return `<div class="card sub-card">
+      return `<div class="card sub-card" data-sub="${XZ.subs.indexOf(s)}">
         <span class="dot" style="background:${colorOf(s.cat)}"></span>
         <div class="mid">
           <div class="n">${esc(s.n)}</div>
@@ -973,12 +1007,12 @@ function renderInsight(){
     while (cur <= P.to) {
       const e = shiftDate(cur, 6) > P.to ? P.to : shiftDate(cur, 6);
       const rr = recsBetween(cur, e);
-      weeks.push({ lb: fmtMD(cur) + '–' + fmtMD(e), exp: sumR(rr, 1), inc: sumR(rr, 2), n: rr.length });
+      weeks.push({ lb: fmtMD(cur) + '–' + fmtMD(e), exp: sumR(rr, 1), inc: sumR(rr, 2), n: rr.length, f: cur, t: e });
       cur = shiftDate(e, 1);
     }
     rows = weeks.map(w => {
       const nt = w.inc - w.exp;
-      return `<div class="mrow wide ${w.n ? '' : 'zero'}">
+      return `<div class="mrow wide ${w.n ? '' : 'zero'}"${w.n ? ` data-wf="${w.f}" data-wt="${w.t}" data-wl="${w.lb}"` : ''}>
         <span class="mm">${w.lb}</span>
         <span class="ex">${w.exp ? money(w.exp) : '0'}</span>
         <span class="in">${w.inc ? money(w.inc) : '0'}</span>
@@ -1022,15 +1056,16 @@ function renderInsight(){
     <div class="sec-head"><h3>${monthly ? '逐月账单' : '按周汇总'}</h3><span class="more">${monthly ? '点月份看流水' : navName}</span></div>
     <div class="card">${head}${rows}</div>
 
-    <div class="sec-head"><h3>${navName}分类</h3><span class="more">占支出</span></div>
+    <div class="sec-head"><h3>${navName}分类</h3><span class="more">点分类看明细</span></div>
     <div class="card cats">
       ${cats.length ? cats.map(([n, v]) => `
-        <div class="cat" style="--p:${catTotal ? Math.round(v/catTotal*100) : 0}%;--c:${colorOf(n)}">
+        <div class="cat" data-cat="${esc(n)}" data-from="${P.from}" data-to="${P.to}" data-label="${esc(navName)}" data-pf="${P.pf}" data-pt="${P.pt}" data-back="insight" data-total="${totalExp}" style="--p:${catTotal ? Math.round(v/catTotal*100) : 0}%;--c:${colorOf(n)}">
           <span class="dot" style="background:${colorOf(n)}"></span>
           <span class="n">${esc(n)}</span>
-          <span class="v">¥${money(v)}<em>${catTotal ? Math.round(v/catTotal*100) : 0}%</em></span>
+          <span class="v">¥${money(v)}<em>${catTotal ? Math.round(v/catTotal*100) : 0}%</em><i class="chev">›</i></span>
           <span class="b"></span>
         </div>`).join('') : '<div class="empty">这段时间还没有支出</div>'}
+      ${byCat.size > 6 ? `<div class="allcats"><button data-morecats="1" data-from="${P.from}" data-to="${P.to}" data-label="${esc(navName)}" data-pf="${P.pf}" data-pt="${P.pt}">查看全部分类（${byCat.size}）›</button></div>` : ''}
     </div>
 
     <div class="sec-head"><h3>最大单笔</h3></div>
@@ -1056,13 +1091,187 @@ function renderInsight(){
   }
 }
 
+/* ===== 下钻：分类明细 / 单周明细 ===== */
+function drillOpen(cfg){
+  cfg.prev = (S.drill && S.view === 'cat') ? JSON.parse(JSON.stringify(S.drill)) : null;
+  S.drill = cfg;
+  renderAll();
+  switchView('cat');
+}
+
+function drillCat(cat, recs){
+  return recs.filter(r => r[2] === 1 && !r[8] && (r[4] || '其他') === cat);
+}
+
+function renderDrill(){
+  const d = S.drill;
+  if (!d) return;
+  const ALL = allRecords();
+  const recs = recsBetween(d.from, d.to);
+  const totalExp = sumR(recs, 1), totalInc = sumR(recs, 2);
+  const days = spanDays(d.from, d.to);
+
+  let hero, trio, body = '';
+
+  if (d.kind === 'cat') {
+    const own = drillCat(d.cat, recs);
+    const amt = own.reduce((a, r) => a + r[3], 0);
+    const cnt = own.length;
+    S._drillLabel = esc(d.label) + ' · ' + cnt + ' 笔';
+    const usedDays = new Set(own.map(r => r[0])).size || 1;
+    const perDay = amt / (days > 31 ? Math.max(1, Math.round(days / 30)) : usedDays);
+    const share = totalExp ? amt / totalExp * 100 : 0;
+    const prev = (d.pf && d.pt) ? drillCat(d.cat, recsBetween(d.pf, d.pt)).reduce((a, r) => a + r[3], 0) : null;
+    const diff = prev === null ? 0 : amt - prev;
+    const color = colorOf(d.cat);
+
+    hero = `<div class="card drill-hero">
+      <div class="k"><span class="catdot" style="background:${color}"></span>${esc(d.cat)} · ${esc(d.label)}</div>
+      <div class="v">¥${money(amt)}<small>${cnt} 笔</small></div>
+      <div class="cmp">占本期支出 <b>${share ? share.toFixed(0) : 0}%</b>${prev === null ? '' : prev ? ` · 较上期 <span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}¥${money(Math.abs(diff))}</span>` : ' · 上期此项没有支出'}</div>
+    </div>`;
+
+    trio = `<div class="trio">
+      <div class="card cell"><div class="k">单笔均值</div><div class="v">¥${money(cnt ? amt / cnt : 0)}</div></div>
+      <div class="card cell"><div class="k">有支出天数</div><div class="v">${usedDays} 天</div></div>
+      <div class="card cell"><div class="k">${days > 31 ? '月均' : '日均'}</div><div class="v">¥${money(perDay)}</div></div>
+    </div>`;
+
+    const buckets = fillBuckets(makeBuckets('range', d.from, d.to), own, false);
+    const xl = buckets.map((b, i) => (buckets.length > 15 && i % 5 !== 0 && i !== buckets.length - 1) ? '' : b.lb);
+
+    const bySub = new Map();
+    own.forEach(r => { const k = r[5] || '未分类'; bySub.set(k, (bySub.get(k) || 0) + r[3]); });
+    const subList = [...bySub.entries()].sort((a, b) => b[1] - a[1]);
+
+    const byMer = new Map();
+    own.forEach(r => { const k = r[7] || '未填商户'; const o = byMer.get(k) || { a: 0, n: 0 }; o.a += r[3]; o.n++; byMer.set(k, o); });
+    const merList = [...byMer.entries()].sort((a, b) => b[1].a - a[1].a).slice(0, 5);
+
+    body = `
+      <div class="sec-head"><h3>${days > 31 ? '月度走势' : '每日走势'}</h3><span class="more">${esc(d.label)}</span></div>
+      <div class="card chartcard">
+        ${chartSVG(buckets)}
+        <div class="xls" style="grid-template-columns:repeat(${buckets.length},1fr)">${xl.map(v => `<span>${v}</span>`).join('')}</div>
+      </div>
+      ${subList.length > 1 ? `<div class="sec-head"><h3>二级分类</h3><span class="more">${subList.length} 项</span></div>
+        <div class="card mini">${subList.map(([n, v]) => `<div class="li"><span class="n">${esc(n)}</span><span class="a">¥${money(v)}</span></div>`).join('')}</div>` : ''}
+      ${merList.length ? `<div class="sec-head"><h3>花得最多的商户</h3><span class="more">前 ${merList.length}</span></div>
+        <div class="card mini">${merList.map(([n, o]) => `<div class="li"><span class="n">${esc(n)}</span><span class="c">${o.n} 笔</span><span class="a">¥${money(o.a)}</span></div>`).join('')}</div>` : ''}
+      <div class="sec-head"><h3>明细流水</h3><span class="more">${cnt} 笔 · 点行看详情</span></div>
+      <div class="card rows">${own.map(r => rowHTML(r, ALL.indexOf(r))).join('') || '<div class="empty">这段时间没有这笔支出</div>'}</div>
+    `;
+  } else if (d.kind === 'cats') {
+    S._drillLabel = esc(d.label) + ' · 全部分类';
+    const byCat2 = new Map();
+    recs.filter(r => r[2] === 1 && !r[8]).forEach(r => { const k = r[4] || '其他'; byCat2.set(k, (byCat2.get(k) || 0) + r[3]); });
+    const ctot2 = [...byCat2.values()].reduce((a, b) => a + b, 0);
+    const cats2 = [...byCat2.entries()].sort((a, b) => b[1] - a[1]);
+    hero = `<div class="card drill-hero">
+      <div class="k">${esc(d.label)} · 支出分类</div>
+      <div class="v">¥${money(totalExp)}<small>${cats2.length} 类 · ${recs.filter(r => r[2] === 1 && !r[8]).length} 笔</small></div>
+      <div class="cmp">点任一分类看它的走势、商户和明细</div>
+    </div>`;
+    trio = '';
+    body = `<div class="sec-head"><h3>${esc(d.label)}分类</h3><span class="more">按金额排序</span></div>
+      <div class="card cats">${cats2.length ? cats2.map(([n, v]) => `
+        <div class="cat" data-cat="${esc(n)}" data-from="${d.from}" data-to="${d.to}" data-label="${esc(d.label)}" data-pf="${d.pf || ''}" data-pt="${d.pt || ''}" data-back="cat" style="--p:${ctot2 ? Math.round(v / ctot2 * 100) : 0}%;--c:${colorOf(n)}">
+          <span class="dot" style="background:${colorOf(n)}"></span>
+          <span class="n">${esc(n)}</span>
+          <span class="v">¥${money(v)}<em>${ctot2 ? Math.round(v / ctot2 * 100) : 0}%</em><i class="chev">›</i></span>
+          <span class="b"></span>
+        </div>`).join('') : '<div class="empty">这段时间还没有支出</div>'}</div>`;
+  } else {
+    S._drillLabel = (d.label || (fmtMD(d.from) + '–' + fmtMD(d.to))) + ' · ' + recs.length + ' 笔';
+    const usedDays = new Set(recs.map(r => r[0])).size || 1;
+    const net = totalInc - totalExp;
+    hero = `<div class="card drill-hero">
+      <div class="k">${esc(d.label)} · 这一周</div>
+      <div class="v">¥${money(totalExp)}<small>${recs.length} 笔</small></div>
+      <div class="cmp">收入 <b style="color:var(--inc)">¥${money(totalInc)}</b> · 结余 <b style="color:${net >= 0 ? 'var(--inc)' : 'var(--exp)'}">¥${money(Math.abs(net))}</b></div>
+    </div>`;
+    trio = `<div class="trio">
+      <div class="card cell"><div class="k">日均支出</div><div class="v">¥${money(totalExp / usedDays)}</div></div>
+      <div class="card cell"><div class="k">有记录天数</div><div class="v">${usedDays} 天</div></div>
+      <div class="card cell"><div class="k">笔数</div><div class="v">${recs.length}</div></div>
+    </div>`;
+    const byCat = new Map();
+    recs.filter(r => r[2] === 1 && !r[8]).forEach(r => { const k = r[4] || '其他'; byCat.set(k, (byCat.get(k) || 0) + r[3]); });
+    const ctot = [...byCat.values()].reduce((a, b) => a + b, 0);
+    const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
+    body = `
+      <div class="sec-head"><h3>这一周的分类</h3><span class="more">点分类看明细</span></div>
+      <div class="card cats">${cats.length ? cats.map(([n, v]) => `
+        <div class="cat" data-cat="${esc(n)}" data-from="${d.from}" data-to="${d.to}" data-label="${esc(d.label)}" data-back="cat" style="--p:${ctot ? Math.round(v / ctot * 100) : 0}%;--c:${colorOf(n)}">
+          <span class="dot" style="background:${colorOf(n)}"></span>
+          <span class="n">${esc(n)}</span>
+          <span class="v">¥${money(v)}<em>${ctot ? Math.round(v / ctot * 100) : 0}%</em><i class="chev">›</i></span>
+          <span class="b"></span>
+        </div>`).join('') : '<div class="empty">这一周没有支出</div>'}</div>
+      <div class="sec-head"><h3>这一周的流水</h3><span class="more">${recs.length} 笔</span></div>
+      <div class="card rows">${recs.map(r => rowHTML(r, ALL.indexOf(r))).join('') || '<div class="empty">这一周没有记录</div>'}</div>
+    `;
+  }
+
+  const parentName = d.prev ? '上一页' : (d.back === 'home' ? '首页' : '洞察');
+  $('#view-cat').innerHTML = `
+    <div class="drill-h"><button id="drillBack">‹</button><span class="t">返回${parentName}</span></div>
+    ${hero}${trio}${body}
+  `;
+  $('#drillBack').onclick = () => {
+    if (d.prev) { S.drill = d.prev; renderAll(); switchView('cat'); return; }
+    S.drill = null;
+    switchView(d.back || 'insight');
+    renderMeta();
+  };
+}
+
+/* ===== 订阅详情 ===== */
+function openSubDetail(i){
+  const s = XZ.subs[i];
+  if (!s) return;
+  const yearly = perYear(s), monthly = yearly / 12;
+  const total = subsYearly();
+  const share = total ? yearly / total * 100 : 0;
+  const d = s.nd ? Math.round((new Date(s.nd + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
+  const due = s.nd ? (s.nd + ' · ' + (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后')) : '未设扣款日';
+  const cyc = CYC[s.cy] || (s.cd ? '/ ' + s.cd + s.cu : '/ 每月');
+  const color = colorOf(s.cat);
+
+  $('#detail').innerHTML = `
+    <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div></div>
+    <div class="dbody">
+      <div class="dtile" style="background:${color}22"><span class="ch" style="color:${color}">${esc((s.n || '?').slice(0, 1))}</span></div>
+      <div class="damt"><em>${SIGN[s.cur] || s.cur}</em><span class="n">${money(s.a)}</span></div>
+      <div class="dcat">${esc(s.n)}</div>
+      <div class="dwhen">${esc(s.plan || '')}${s.plan ? ' · ' : ''}${cyc.replace('/ ', '')}</div>
+
+      <div class="dcard">
+        <div class="drow"><span class="k">分类</span><span class="v">${esc(s.cat || '其他')}</span></div>
+        <div class="drow"><span class="k">扣费周期</span><span class="v">${cyc.replace('/ ', '')}</span></div>
+        <div class="drow"><span class="k">折算每年</span><span class="v">¥${money(yearly)}</span></div>
+        <div class="drow"><span class="k">折合每月</span><span class="v">¥${money(monthly)}</span></div>
+        <div class="drow"><span class="k">占订阅总额</span><span class="v">${share.toFixed(0)}%</span></div>
+        <div class="drow"><span class="k">下次扣款</span><span class="v">${esc(due)}</span></div>
+        <div class="drow"><span class="k">状态</span><span class="v">${esc(s.st || '—')}</span></div>
+      </div>
+      <div class="dnote">订阅信息以桌面端为准，手机上只读。<br>要改金额、周期或续费状态，在桌面端「小账」里改。</div>
+    </div>
+  `;
+  $('#detail').classList.add('on');
+  $('#dBack').onclick = closeDetail;
+}
+
 /* ========== 交互 ========== */
 function switchView(v){
   S.view = v;
-  $('#pageTitle').textContent = { home:'首页', list:'流水', subs:'订阅', insight:'洞察' }[v];
+  $('#pageTitle').textContent = v === 'cat'
+    ? (S.drill ? (S.drill.kind === 'cat' ? S.drill.cat : (S.drill.kind === 'cats' ? '全部分类' : '单周')) : '分类')
+    : { home:'首页', list:'流水', subs:'订阅', insight:'洞察' }[v];
   const chip = $('#monthChip');
-  if (chip) chip.style.display = (v === 'subs' || v === 'insight') ? 'none' : '';
-  $$('.tabbar button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (chip) chip.style.display = (v === 'subs' || v === 'insight' || v === 'cat') ? 'none' : '';
+  const active = v === 'cat' ? ((S.drill && S.drill.back) || 'insight') : v;
+  $$('.tabbar button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === active));
   $$('.view').forEach(el => el.classList.toggle('on', el.id === 'view-' + v));
   window.scrollTo({ top: 0 });
   renderMeta();
@@ -1321,6 +1530,21 @@ document.addEventListener('click', e => {
   }
   const ym = e.target.closest('.mrow[data-m]');
   if (ym) { S.month = ym.dataset.m; renderAll(); switchView('list'); return; }
+  const ct = e.target.closest('.cat[data-cat]');
+  if (ct) {
+    drillOpen({ kind: 'cat', cat: ct.dataset.cat, from: ct.dataset.from, to: ct.dataset.to,
+      label: ct.dataset.label || '', pf: ct.dataset.pf || null, pt: ct.dataset.pt || null,
+      back: ct.dataset.back || 'insight' });
+    return;
+  }
+  const wr = e.target.closest('.mrow[data-wf]');
+  if (wr) { drillOpen({ kind: 'week', from: wr.dataset.wf, to: wr.dataset.wt, label: wr.dataset.wl, back: 'insight' }); return; }
+  const ac = e.target.closest('[data-morecats]');
+  if (ac) { drillOpen({ kind: 'cats', from: ac.dataset.from, to: ac.dataset.to, label: ac.dataset.label, pf: ac.dataset.pf || null, pt: ac.dataset.pt || null, back: 'insight' }); return; }
+  const sb = e.target.closest('.sub-card[data-sub]');
+  if (sb) { openSubDetail(Number(sb.dataset.sub)); return; }
+  const hp = e.target.closest('.hero[data-hero]');
+  if (hp) { S.period = 'month'; renderAll(); switchView('insight'); return; }
   const rk = e.target.closest('.row[data-k]');
   if (rk) { openDetail(Number(rk.dataset.k)); return; }
 });
