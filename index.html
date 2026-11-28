@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T18:17:02Z">
+<meta name="xz-build" content="2026-11-28T18:25:30Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -257,6 +257,9 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
   padding-top:calc(env(safe-area-inset-top) + 6px);flex:0 0 auto}
 .dback{position:absolute;left:14px;width:36px;height:36px;border-radius:50%;background:#fff;
   border:1px solid var(--hair);color:var(--ink);font-size:15px;line-height:1;cursor:pointer}
+.dedit{position:absolute;right:14px;height:32px;padding:0 13px;border-radius:16px;background:var(--card);
+  border:1px solid var(--hair2);color:var(--accent-ink);font:inherit;font-size:12.5px;cursor:pointer}
+.dedit:active{background:var(--raised)}
 .dtitle{font-size:15px;font-weight:500}
 .dbody{flex:1;overflow-y:auto;padding:6px 18px calc(24px + env(safe-area-inset-bottom))}
 .dtile{width:62px;height:62px;border-radius:18px;margin:22px auto 0;display:flex;align-items:center;justify-content:center}
@@ -661,6 +664,7 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
     rows.sort(function (a, b) { return a[0] === b[0] ? (b[1] > a[1] ? 1 : -1) : (a[0] > b[0] ? -1 : 1); });
     var subs = ((d && d.subs) || []).filter(function (s) { return s && !s.deleted && !s.archived; }).map(function (s) {
       return {
+        id: s.id || '', sv: Number(s.updatedAt) || 0,
         n: s.name, a: Number(s.amount) || 0, cur: s.currency || 'CNY', cy: s.cycle,
         cd: s.customDays || 0, cu: s.customUnit || '', nd: s.nextDate || '', st: s.status || '',
         ed: s.endDate || '', cat: s.category || '', plan: s.plan || ''
@@ -724,6 +728,8 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
     var data;
     try { data = JSON.parse(txt); } catch (e) { throw new Error('账本内容不完整，先在电脑端点一次「立即同步」再刷新'); }
     var out = convert(data);
+    try { mergeSubPatches(await fetchSubPatches()); } catch (e) {}
+    applySubPatches(out);
     pruneQueue(out);
     return out;
   }
@@ -742,6 +748,93 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
 
   var KEY_ADDED = 'xz.mobile.added';
   var KEY_DEL = 'xz.mobile.del';
+  var KEY_SUB = 'xz.subs.patch';
+
+  function subPatchStore() {
+    var s = rd(KEY_SUB);
+    return (s && s.items && typeof s.items === 'object') ? s : { items: {}, updatedAt: 0 };
+  }
+
+  function applySubPatches(payload) {
+    if (!payload || !payload.subs) return payload;
+    var items = subPatchStore().items;
+    payload.subs.forEach(function (s) {
+      var p = items[s.id] || items['name:' + s.n];
+      if (!p || (Number(p.updatedAt) || 0) <= (Number(s.sv) || 0)) return;
+      if (p.name != null) s.n = p.name;
+      if (p.amount != null) s.a = Number(p.amount) || 0;
+      if (p.currency != null) s.cur = p.currency;
+      if (p.cycle != null) s.cy = p.cycle;
+      if (p.customDays != null) s.cd = Number(p.customDays) || 0;
+      if (p.customUnit != null) s.cu = p.customUnit;
+      if (p.nextDate != null) s.nd = p.nextDate;
+      if (p.endDate != null) s.ed = p.endDate;
+      if (p.category != null) s.cat = p.category;
+      if (p.plan != null) s.plan = p.plan;
+      if (p.status != null) s.st = p.status;
+      s.sv = Number(p.updatedAt) || 0;
+    });
+    return payload;
+  }
+
+  function mergeSubPatches(remote) {
+    if (!remote || typeof remote !== 'object') return;
+    var st = subPatchStore(), changed = false;
+    Object.keys(remote).forEach(function (k) {
+      var p = remote[k];
+      if (!p) return;
+      var old = st.items[k];
+      if (!old || (Number(p.updatedAt) || 0) > (Number(old.updatedAt) || 0)) {
+        st.items[k] = p; changed = true;
+      }
+    });
+    if (changed) { st.updatedAt = Date.now(); wr(KEY_SUB, st); }
+  }
+
+  async function fetchSubPatches() {
+    var base = await ensureRaw();
+    if (!base) return {};
+    var res = await fetch(base + 'mobile-subs.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return {};
+    var txt = await res.text();
+    if (!txt.trim()) return {};
+    var j = JSON.parse(txt);
+    return (j && j.items) || {};
+  }
+
+  async function pushSubPatches() {
+    var c = cfg();
+    if (!c.token) throw new Error('还没填令牌');
+    if (!c.gist) {
+      c.gist = await resolveGist(c.token);
+      wr(KEY_CFG, c);
+    }
+    var st = subPatchStore();
+    var res = await fetch('https://api.github.com/gists/' + c.gist, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { 'mobile-subs.json': { content: JSON.stringify({ items: st.items, updatedAt: Date.now() }) } } })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  }
+
+  async function saveSub(id, fields) {
+    if (!id) throw new Error('这个订阅缺少标识，不能保存');
+    var p = Object.assign({}, fields, { updatedAt: Date.now() });
+    var st = subPatchStore();
+    st.items[id] = p;
+    st.updatedAt = p.updatedAt;
+    wr(KEY_SUB, st);
+    applySubPatches(window.XZ);
+    try {
+      await pushSubPatches();
+      addLog('push', true, '订阅已更新 · ' + (p.name || id), 0);
+      return { local: true, remote: true };
+    } catch (e) {
+      addLog('push', false, '订阅只存本机，未上传：' + errMsg(e), 0);
+      return { local: true, remote: false, error: errMsg(e) };
+    }
+  }
 
   function rememberRaw(meta) {
     if (!meta || !meta.html_url) return;
@@ -841,6 +934,7 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
 
   var cached = rd(KEY_CACHE);
   window.XZ = (cached && cached.payload) || { records: [], subs: [], budget: { total: 0, byCategory: {} }, colors: COLORS, updatedAt: 0 };
+  applySubPatches(window.XZ);
 
   // 设置页用：检查令牌、Gist、data.json 是否都能读到
   async function test() {
@@ -888,7 +982,7 @@ html[data-theme="dark"] .theme-seg button.on{background:#26342e;box-shadow:0 1px
     };
   }
 
-  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, del: function (id) {
+  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, saveSub: saveSub, del: function (id) {
     if (!id) return;
     var a = rd(KEY_DEL) || [];
     if (a.indexOf(id) < 0) { a.push(id); wr(KEY_DEL, a); }
@@ -1386,6 +1480,96 @@ function saveToken(){
   const ta = $('#setToken'); if (ta) ta.value = '';
   toast('令牌已保存，点「测试 Gist 连通」验证');
   renderSettings();
+}
+
+function openSubEdit(i){
+  const s = XZ.subs[i];
+  if (!s) return;
+  const key = s.id || ('name:' + s.n);
+  const cycle = s.cy || 'month';
+  const cats = Array.from(new Set(Object.keys(CAT_COLOR).concat([s.cat || '其他'])));
+  const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已取消'].concat([s.st || '手动续费'])));
+  const units = ['天', '周', '月', '年'];
+  $('#sheet').innerHTML = `
+    <div class="sh-wrap">
+      <div class="grab"></div>
+      <div class="sh-top"><button class="sh-x" id="closeSubEdit">✕</button><span style="font-size:15px;font-weight:500">编辑订阅</span><span style="width:40px"></span></div>
+      <div class="f"><label>名称</label><input id="seName" value="${esc(s.n || '')}" placeholder="订阅名称"></div>
+      <div class="f2">
+        <div class="f"><label>金额</label><input id="seAmount" inputmode="decimal" value="${esc(String(s.a || 0))}"></div>
+        <div class="f"><label>币种</label><select id="seCurrency">${['CNY', 'HKD', 'USD', 'JPY', 'EUR'].map(c => `<option value="${c}" ${s.cur === c ? 'selected' : ''}>${SIGN[c] || c} ${c}</option>`).join('')}</select></div>
+      </div>
+      <div class="f2">
+        <div class="f"><label>扣费周期</label><select id="seCycle">
+          ${[['month','每月'],['quarter','每季度'],['year','每年'],['week','每周'],['custom','自定义']].map(([v, l]) => `<option value="${v}" ${cycle === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></div>
+        <div class="f"><label>下次扣款</label><input type="date" id="seNext" value="${esc(s.nd || '')}"></div>
+      </div>
+      <div class="f" id="seCustomWrap" style="${cycle === 'custom' ? '' : 'display:none'}">
+        <label>自定义周期</label>
+        <div class="f2">
+          <input type="number" id="seDays" min="1" step="1" value="${Number(s.cd) || 1}" placeholder="数量">
+          <select id="seUnit">${units.map(u => `<option ${s.cu === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
+        </div>
+      </div>
+      <div class="f"><label>结束时间</label><input type="date" id="seEnd" value="${esc(s.ed || '')}"></div>
+      <div class="f2">
+        <div class="f"><label>分类</label><select id="seCat">${cats.map(c => `<option ${(s.cat || '其他') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="f"><label>状态</label><select id="seStatus">${stats.map(st => `<option ${(s.st || '手动续费') === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
+      </div>
+      <div class="f"><label>套餐</label><input id="sePlan" value="${esc(s.plan || '')}" placeholder="例如 VIP 年卡"></div>
+      <button class="save" id="saveSubEdit">保存修改</button>
+    </div>`;
+  $('#mask').classList.add('on');
+  $('#sheet').classList.add('on');
+  $('#closeSubEdit').onclick = closeSheet;
+  $('#seCycle').onchange = e => {
+    $('#seCustomWrap').style.display = e.target.value === 'custom' ? '' : 'none';
+  };
+  $('#saveSubEdit').onclick = () => saveSubEdit(i, key);
+}
+
+async function saveSubEdit(i, id){
+  const name = ($('#seName').value || '').trim();
+  const amount = Number(($('#seAmount').value || '').trim());
+  if (!name) { toast('名称不能为空'); return; }
+  if (!isFinite(amount) || amount < 0) { toast('金额填得不对'); return; }
+  const cycle = $('#seCycle').value;
+  const fields = {
+    name: name,
+    amount: amount,
+    currency: $('#seCurrency').value,
+    cycle: cycle,
+    customDays: cycle === 'custom' ? Math.max(1, Number($('#seDays').value) || 1) : 0,
+    customUnit: cycle === 'custom' ? $('#seUnit').value : '天',
+    nextDate: $('#seNext').value || '',
+    endDate: $('#seEnd').value || '',
+    category: $('#seCat').value,
+    plan: ($('#sePlan').value || '').trim(),
+    status: $('#seStatus').value
+  };
+  const btn = $('#saveSubEdit');
+  btn.disabled = true; btn.textContent = '保存中…';
+  try {
+    const C = window.__xzCloud;
+    if (C && C.saveSub) {
+      const r = await C.saveSub(id, fields);
+      if (r && r.remote) toast('订阅已保存');
+      else toast('已存本机，云端上传失败：' + (r && r.error ? r.error : '稍后再试'));
+    } else {
+      const s = XZ.subs[i];
+      Object.assign(s, { n: name, a: amount, cur: fields.currency, cy: cycle, cd: fields.customDays,
+        cu: fields.customUnit, nd: fields.nextDate, ed: fields.endDate, cat: fields.category,
+        plan: fields.plan, st: fields.status });
+      toast('本地预览，只改了这一页');
+    }
+    closeSheet();
+    renderAll();
+    if (XZ.subs[i]) openSubDetail(i); else closeDetail();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '保存修改';
+    toast('保存失败：' + errText(e));
+  }
 }
 
 function subsYearly(){
@@ -2045,7 +2229,7 @@ function openSubDetail(i){
     : '<div class="dempty">这个订阅还没有记进账本的扣款</div>';
 
   $('#detail').innerHTML = `
-    <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div></div>
+    <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div><button class="dedit" id="dEditSub">编辑</button></div>
     <div class="dbody">
       <div class="dtile" style="background:${color}22"><span class="ch" style="color:${color}">${esc((s.n || '?').slice(0, 1))}</span></div>
       <div class="damt"><em>${SIGN[s.cur] || s.cur}</em><span class="n">${money(s.a)}</span></div>
@@ -2084,11 +2268,12 @@ function openSubDetail(i){
         ${recRows}
       </div>
 
-      <div class="dnote">订阅信息以桌面端为准，手机上只读。<br>要改金额、周期或状态，在桌面端「小账」里改。</div>
+      <div class="dnote">手机上改会保存到云端订阅补丁，刷新后仍保留。<br>桌面端订阅列表要等桌面端合并这份补丁后才会同步。</div>
     </div>
   `;
   $('#detail').classList.add('on');
   $('#dBack').onclick = closeDetail;
+  $('#dEditSub').onclick = () => openSubEdit(i);
   $('#detail').querySelectorAll('.drec').forEach(el => {
     el.onclick = () => openDetail(Number(el.dataset.ri));
   });
