@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T18:48:36Z">
+<meta name="xz-build" content="2026-11-28T19:03:19Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -295,6 +295,13 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
 .dnext .v{font-size:15px;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
 .dnext .tag{font-size:12px;color:var(--accent-ink);background:rgba(43,90,134,.08);border-radius:999px;padding:5px 11px;flex:0 0 auto}
 .dnext.warn .tag{color:#a8382d;background:rgba(168,56,45,.09)}
+.dnext-act{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.dpaid{height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(168,56,45,.28);
+  background:rgba(168,56,45,.07);color:#a8382d;font:inherit;font-size:12px;cursor:pointer}
+.dpaid:active{background:rgba(168,56,45,.14)}
+.dpaid:disabled{opacity:.6}
+[data-edit-sub]{cursor:pointer}
+.drow[data-edit-sub]::after{content:'›';color:var(--muted);font-size:12px;margin-left:7px;flex:0 0 auto}
 .dsec{background:#fff;border:1px solid var(--hair);border-radius:16px;margin-top:14px;padding:14px 16px 10px}
 .dsec-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;font-weight:500;color:var(--ink);margin-bottom:6px}
 .dsec-h .m{font-size:11.5px;font-weight:400;color:var(--muted)}
@@ -545,6 +552,8 @@ html[data-theme="dark"] .set-btn{color:var(--on-accent)}
 html[data-theme="dark"] .set-btn.ghost{color:var(--accent-ink);background:transparent;border-color:var(--hair2)}
 html[data-theme="dark"] .dnext .tag{color:var(--accent-ink);background:var(--accent-soft)}
 html[data-theme="dark"] .dnext.warn .tag{color:var(--exp);background:rgba(255,130,121,.12)}
+html[data-theme="dark"] .dpaid{color:var(--exp);border-color:rgba(255,130,121,.32);background:rgba(255,130,121,.1)}
+html[data-theme="dark"] .dnext-act .dpaid:active{background:rgba(255,130,121,.18)}
 html[data-theme="dark"] .daychip{background:rgba(84,214,161,.12);color:var(--inc)}
 html[data-theme="dark"] .daychip .cv{color:rgba(84,214,161,.6)}
 html[data-theme="dark"] .sheet-mask{background:rgba(0,0,0,.56)}
@@ -1487,6 +1496,8 @@ function openSubEdit(i){
   if (!s) return;
   const key = s.id || ('name:' + s.n);
   const cycle = s.cy || 'month';
+  const manual = (s.st || '手动续费') === '手动续费';
+  const endVal = s.ed || (manual ? s.nd : '') || '';
   const cats = Array.from(new Set(Object.keys(CAT_COLOR).concat([s.cat || '其他'])));
   const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已扣费', '已取消'].concat([s.st || '手动续费'])));
   const units = ['天', '周', '月', '年'];
@@ -1505,7 +1516,7 @@ function openSubEdit(i){
         <div class="f"><label>扣费周期</label><select id="seCycle">
           ${[['month','每月'],['quarter','每季度'],['year','每年'],['week','每周'],['buyout','买断'],['custom','自定义']].map(([v, l]) => `<option value="${v}" ${cycle === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></div>
-        <div class="f" id="seNextWrap" style="${cycle === 'buyout' ? 'display:none' : ''}"><label>下次扣款</label><input type="date" id="seNext" value="${esc(s.nd || '')}"></div>
+        <div class="f" id="seNextWrap" style="${cycle === 'buyout' || manual ? 'display:none' : ''}"><label>下次扣款</label><input type="date" id="seNext" value="${esc(s.nd || '')}"></div>
       </div>
       <div class="f" id="seCustomWrap" style="${cycle === 'custom' ? '' : 'display:none'}">
         <label>自定义周期</label>
@@ -1514,7 +1525,7 @@ function openSubEdit(i){
           <select id="seUnit">${units.map(u => `<option ${s.cu === u ? 'selected' : ''}>${u}</option>`).join('')}</select>
         </div>
       </div>
-      <div class="f" id="seEndWrap" style="${cycle === 'buyout' ? 'display:none' : ''}"><label>结束时间</label><input type="date" id="seEnd" value="${esc(s.ed || '')}"></div>
+      <div class="f" id="seEndWrap" style="${cycle === 'buyout' ? 'display:none' : ''}"><label>结束时间</label><input type="date" id="seEnd" value="${esc(endVal)}"></div>
       <div class="f2">
         <div class="f"><label>分类</label><select id="seCat">${cats.map(c => `<option ${(s.cat || '其他') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         <div class="f"><label>状态</label><select id="seStatus">${stats.map(st => `<option ${(s.st || '手动续费') === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
@@ -1525,13 +1536,25 @@ function openSubEdit(i){
   $('#mask').classList.add('on');
   $('#sheet').classList.add('on');
   $('#closeSubEdit').onclick = closeSheet;
-  $('#seCycle').onchange = e => {
-    const buy = e.target.value === 'buyout';
-    $('#seCustomWrap').style.display = e.target.value === 'custom' ? '' : 'none';
-    $('#seNextWrap').style.display = buy ? 'none' : '';
+  const syncDateFields = () => {
+    const buy = $('#seCycle').value === 'buyout';
+    const man = $('#seStatus').value === '手动续费';
+    $('#seCustomWrap').style.display = $('#seCycle').value === 'custom' ? '' : 'none';
+    $('#seNextWrap').style.display = buy || man ? 'none' : '';
     $('#seEndWrap').style.display = buy ? 'none' : '';
-    if (buy) { $('#seNext').value = ''; $('#seEnd').value = ''; }
+    if (buy) {
+      $('#seNext').value = '';
+      $('#seEnd').value = '';
+      return;
+    }
+    if (man) {
+      if (!$('#seEnd').value && $('#seNext').value) $('#seEnd').value = $('#seNext').value;
+      $('#seNext').value = '';
+    }
   };
+  $('#seCycle').onchange = syncDateFields;
+  $('#seStatus').onchange = syncDateFields;
+  syncDateFields();
   $('#saveSubEdit').onclick = () => saveSubEdit(i, key);
 }
 
@@ -1541,6 +1564,8 @@ async function saveSubEdit(i, id){
   if (!name) { toast('名称不能为空'); return; }
   if (!isFinite(amount) || amount < 0) { toast('金额填得不对'); return; }
   const cycle = $('#seCycle').value;
+  const statusVal = $('#seStatus').value;
+  const manualNow = statusVal === '手动续费';
   const fields = {
     name: name,
     amount: amount,
@@ -1548,11 +1573,11 @@ async function saveSubEdit(i, id){
     cycle: cycle,
     customDays: cycle === 'custom' ? Math.max(1, Number($('#seDays').value) || 1) : 0,
     customUnit: cycle === 'custom' ? $('#seUnit').value : '天',
-    nextDate: cycle === 'buyout' ? '' : ($('#seNext').value || ''),
+    nextDate: cycle === 'buyout' || manualNow ? '' : ($('#seNext').value || ''),
     endDate: cycle === 'buyout' ? '' : ($('#seEnd').value || ''),
     category: $('#seCat').value,
     plan: ($('#sePlan').value || '').trim(),
-    status: $('#seStatus').value
+    status: statusVal
   };
   const btn = $('#saveSubEdit');
   btn.disabled = true; btn.textContent = '保存中…';
@@ -2190,22 +2215,53 @@ function subRecs(s){
   return out;
 }
 
+async function markSubPaid(i){
+  const s = XZ.subs[i];
+  if (!s || s.cy === 'buyout') return;
+  const manual = (s.st || '手动续费') === '手动续费';
+  const base = manual ? (s.ed || s.endDate || s.nd || '') : (s.nd || '');
+  if (!base) { toast('这个订阅没有可推进的日期'); return; }
+  const next = addDays(base, subSpan(s));
+  const fields = manual ? { nextDate: '', endDate: next } : { nextDate: next };
+  const key = s.id || ('name:' + s.n);
+  const btn = $('#dPaidSub');
+  if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
+  try {
+    const C = window.__xzCloud;
+    if (C && C.saveSub) {
+      await C.saveSub(key, fields);
+    } else if (manual) {
+      s.ed = next; s.nd = '';
+    } else {
+      s.nd = next;
+    }
+    renderAll();
+    if (XZ.subs[i]) openSubDetail(i); else closeDetail();
+    toast('已标记扣费，未写入流水');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '已扣费'; }
+    toast('保存失败：' + errText(e));
+  }
+}
+
 function openSubDetail(i){
   const s = XZ.subs[i];
   if (!s) return;
   const buy = s.cy === 'buyout';
+  const manual = (s.st || '手动续费') === '手动续费';
   const yearly = perYear(s), monthly = yearly / 12;
   const total = subsYearly();
   const share = total ? yearly / total * 100 : 0;
-  const d = buy || !s.nd ? null : Math.round((new Date(s.nd + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
-  const due = buy ? '永久' : s.nd ? (s.nd + ' · ' + (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后')) : '未设扣款日';
-  const dueShort = buy ? '买断' : s.nd ? (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? '今天扣款' : d + ' 天后') : '';
-  const end = buy ? '' : (s.ed || s.endDate || '');
+  const dueDate = buy ? '' : manual ? (s.ed || s.endDate || s.nd || '') : (s.nd || s.ed || s.endDate || '');
+  const d = dueDate ? Math.round((new Date(dueDate + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000) : null;
+  const dueShort = buy ? '买断' : dueDate ? (d < 0 ? '已过期 ' + (-d) + ' 天' : d === 0 ? (manual ? '今天到期' : '今天扣款') : d + ' 天后') : '';
+  const end = buy ? '' : (s.ed || s.endDate || (manual ? s.nd : ''));
   const endDays = daysToDate(end);
   const endText = buy ? '永久' : end ? fullDate(end) + (endDays === null ? '' : endDays < 0 ? ' · 已过期 ' + (-endDays) + ' 天' : endDays === 0 ? ' · 今天到期' : ' · 还剩 ' + endDays + ' 天') : '未设置';
   const cyc = CYC[s.cy] || (s.cd ? '/ ' + s.cd + s.cu : '/ 每月');
   const color = colorOf(s.cat);
   const warn = !buy && d !== null && d <= 3;
+  const editable = ' data-edit-sub="1"';
   const recs = subRecs(s).sort((a, b) => (a.r[0] === b.r[0] ? (b.r[1] > a.r[1] ? 1 : -1) : (a.r[0] > b.r[0] ? -1 : 1)));
   const paid = recs.reduce((a, x) => a + (Number(x.r[3]) || 0), 0);
 
@@ -2239,33 +2295,36 @@ function openSubDetail(i){
     : '<div class="dempty">这个订阅还没有记进账本的扣款</div>';
 
   $('#detail').innerHTML = `
-    <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div><button class="dedit" id="dEditSub">编辑</button></div>
+    <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">订阅详情</div></div>
     <div class="dbody">
-      <div class="dtile" style="background:${color}22"><span class="ch" style="color:${color}">${esc((s.n || '?').slice(0, 1))}</span></div>
-      <div class="damt"><em>${SIGN[s.cur] || s.cur}</em><span class="n">${money(s.a)}</span></div>
-      <div class="dcat">${esc(s.n)}</div>
-      <div class="dwhen">${esc(s.cat || '其他')}${s.plan ? ' · ' + esc(s.plan) : ''} · ${cyc.replace('/ ', '')}</div>
+      <div class="dtile" style="background:${color}22"${editable}><span class="ch" style="color:${color}">${esc((s.n || '?').slice(0, 1))}</span></div>
+      <div class="damt"${editable}><em>${SIGN[s.cur] || s.cur}</em><span class="n">${money(s.a)}</span></div>
+      <div class="dcat"${editable}>${esc(s.n)}</div>
+      <div class="dwhen"${editable}>${esc(s.cat || '其他')}${s.plan ? ' · ' + esc(s.plan) : ''} · ${cyc.replace('/ ', '')}</div>
 
       <div class="dstats">
         <div class="dstat"><div class="k">折合每月</div><div class="v">¥${money(monthly)}</div><div class="s">占订阅总额 ${share.toFixed(1)}%</div></div>
         <div class="dstat"><div class="k">折算每年</div><div class="v">¥${money(yearly)}</div><div class="s">按月费 ×12</div></div>
       </div>
 
-      <div class="dnext ${warn ? 'warn' : ''}">
+      <div class="dnext ${warn ? 'warn' : ''}"${editable}>
         <div>
-          <div class="k">${buy ? '有效期' : '下次扣款'}</div>
-          <div class="v">${buy ? '永久' : s.nd ? esc(s.nd) : '—'}</div>
+          <div class="k">${buy ? '有效期' : manual ? '结束时间' : '下次扣款'}</div>
+          <div class="v">${buy ? '永久' : dueDate ? esc(dueDate) : '—'}</div>
         </div>
-        <div class="tag">${dueShort || '未设'}</div>
+        <div class="dnext-act">
+          <div class="tag">${dueShort || (buy ? '买断' : '未设')}</div>
+          ${!buy && d !== null && d <= 0 ? '<button class="dpaid" id="dPaidSub">已扣费</button>' : ''}
+        </div>
       </div>
 
       <div class="dcard">
-        <div class="drow"><span class="k">${buy ? '有效期' : '结束时间'}</span><span class="v">${buy ? '永久' : esc(endText)}</span></div>
-        <div class="drow"><span class="k">扣费周期</span><span class="v">${SIGN[s.cur] || s.cur}${money(s.a)} ${cyc.replace('/ ', '/ ')}</span></div>
-        <div class="drow"><span class="k">分类</span><span class="v">${esc(s.cat || '其他')}</span></div>
-        <div class="drow"><span class="k">状态</span><span class="v">${esc(s.st || '手动续费')}</span></div>
-        ${s.plan ? `<div class="drow"><span class="k">套餐</span><span class="v">${esc(s.plan)}</span></div>` : ''}
-        <div class="drow"><span class="k">占订阅总额</span><span class="v">${share.toFixed(1)}%</span></div>
+        ${!buy && !manual ? `<div class="drow"${editable}><span class="k">结束时间</span><span class="v">${esc(endText)}</span></div>` : ''}
+        <div class="drow"${editable}><span class="k">扣费周期</span><span class="v">${SIGN[s.cur] || s.cur}${money(s.a)} ${cyc.replace('/ ', '/ ')}</span></div>
+        <div class="drow"${editable}><span class="k">分类</span><span class="v">${esc(s.cat || '其他')}</span></div>
+        <div class="drow"${editable}><span class="k">状态</span><span class="v">${esc(s.st || '手动续费')}</span></div>
+        ${s.plan ? `<div class="drow"${editable}><span class="k">套餐</span><span class="v">${esc(s.plan)}</span></div>` : ''}
+        <div class="drow"${editable}><span class="k">占订阅总额</span><span class="v">${share.toFixed(1)}%</span></div>
       </div>
 
       <div class="dsec">
@@ -2283,7 +2342,11 @@ function openSubDetail(i){
   `;
   $('#detail').classList.add('on');
   $('#dBack').onclick = closeDetail;
-  $('#dEditSub').onclick = () => openSubEdit(i);
+  $('#detail').querySelectorAll('[data-edit-sub]').forEach(el => {
+    el.onclick = () => openSubEdit(i);
+  });
+  const paidBtn = $('#dPaidSub');
+  if (paidBtn) paidBtn.onclick = e => { e.stopPropagation(); markSubPaid(i); };
   $('#detail').querySelectorAll('.drec').forEach(el => {
     el.onclick = () => openDetail(Number(el.dataset.ri));
   });
