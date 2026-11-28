@@ -338,6 +338,26 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .set-res.bad{background:rgba(168,56,45,.07);color:var(--exp)}
 .set-token{display:block;width:calc(100% - 32px);margin:10px 16px 0;border:1px solid var(--hair2);border-radius:11px;background:#fff;padding:10px 12px;font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink);resize:none}
 .set-note{padding:14px 8px 0;font-size:12px;line-height:1.7;color:var(--muted)}
+/* 首页同步状态条 */
+.syncbar{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;
+  padding:8px 4px 2px;font:inherit;font-size:11.5px;color:var(--muted);text-align:left;cursor:pointer}
+.syncbar .d{width:7px;height:7px;border-radius:50%;background:var(--muted);flex:0 0 7px}
+.syncbar .d.ok{background:var(--inc)}
+.syncbar .d.warn{background:#b7812f}
+.syncbar .d.bad{background:var(--exp)}
+.syncbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.syncbar .go{color:var(--accent-ink);flex:0 0 auto}
+/* 设置里的同步记录 */
+.set-log{padding:2px 16px 12px}
+.logrow{display:flex;align-items:flex-start;gap:9px;padding:9px 0;border-top:1px solid var(--hair)}
+.logrow:first-child{border-top:0}
+.logrow .d{width:7px;height:7px;border-radius:50%;margin-top:5px;flex:0 0 7px;background:var(--muted)}
+.logrow .d.ok{background:var(--inc)} .logrow .d.bad{background:var(--exp)}
+.logrow .main{flex:1;min-width:0}
+.logrow .t{font-size:12.5px;color:var(--ink)}
+.logrow .m{font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:2px;word-break:break-word}
+.logrow .at{font-size:11px;color:var(--muted);flex:0 0 auto;white-space:nowrap;margin-top:1px}
+.logempty{padding:10px 0 6px;font-size:12px;color:var(--muted)}
 
 /* 记一笔 */
 .sheet-mask{position:fixed;inset:0;background:rgba(31,27,22,.34);opacity:0;pointer-events:none;transition:opacity .18s ease;z-index:40}
@@ -478,6 +498,7 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
   var GIST = ''; // 不写死：拿令牌去 gists 列表里认领含 data.json 的那个
   var KEY_CACHE = 'xz.cloud.cache';
   var KEY_CFG = 'xz.cloud.cfg';
+  var KEY_LOG = 'xz.cloud.log';
   var COLORS = {
     餐饮: '#a86a3c', 交通: '#4a7590', 购物: '#8a5a74', 汽车: '#3f648c', 居家: '#7d6a4e',
     娱乐: '#6f5f86', 医疗: '#8f4f4a', 人情: '#a0803d', 恋爱: '#a4626f', 教育: '#3f7a62',
@@ -488,6 +509,18 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
   function rd(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
   function wr(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   function cfg() { return rd(KEY_CFG) || {}; }
+  function errMsg(e) { return (e && e.message) ? e.message : '未知原因'; }
+  function shortTime(ts) {
+    var d = new Date(Number(ts) || Date.now());
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+      ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function addLog(type, ok, msg, ms) {
+    var a = rd(KEY_LOG) || [];
+    a.unshift({ t: type, at: Date.now(), ok: !!ok, msg: String(msg || ''), ms: Number(ms) || 0 });
+    if (a.length > 10) a.length = 10;
+    wr(KEY_LOG, a);
+  }
 
   // 桌面端 data.json → 手机页格式
   function convert(d) {
@@ -541,7 +574,7 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
     return best.id;
   }
 
-  async function pull() {
+  async function pullRaw() {
     var c = cfg();
     if (!c.token) throw new Error('还没填令牌');
     var id = c.gist;
@@ -577,6 +610,18 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
     var out = convert(data);
     pruneQueue(out);
     return out;
+  }
+
+  async function pull() {
+    var t0 = Date.now();
+    try {
+      var p = await pullRaw();
+      addLog('pull', true, p && p.updatedAt ? '云端账本 ' + shortTime(p.updatedAt) : '拉取成功', Date.now() - t0);
+      return p;
+    } catch (e) {
+      addLog('pull', false, errMsg(e), Date.now() - t0);
+      throw e;
+    }
   }
 
   var KEY_ADDED = 'xz.mobile.added';
@@ -633,7 +678,7 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
   }
 
   // 把手机本地新增写到 Gist 的 mobile-added.json，桌面端下次同步会合并进 data.json
-  async function pushQueue() {
+  async function pushQueueRaw() {
     var c = cfg();
     if (!c.token) return 0;
     if (!c.gist) {
@@ -660,6 +705,22 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
     if (!res.ok) throw new Error('HTTP ' + res.status);
     wr(KEY_DEL, []);
     return local.length;
+  }
+
+  async function pushQueue() {
+    var t0 = Date.now();
+    if (!cfg().token) {
+      addLog('push', false, '还没填令牌', Date.now() - t0);
+      return 0;
+    }
+    try {
+      var n = await pushQueueRaw();
+      addLog('push', true, n ? '上传 ' + n + ' 笔' : '没有待上传记录', Date.now() - t0);
+      return n;
+    } catch (e) {
+      addLog('push', false, errMsg(e), Date.now() - t0);
+      throw e;
+    }
   }
 
   var cached = rd(KEY_CACHE);
@@ -716,6 +777,7 @@ body.in-settings main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
     var a = rd(KEY_DEL) || [];
     if (a.indexOf(id) < 0) { a.push(id); wr(KEY_DEL, a); }
   }, cache: function () { return rd(KEY_CACHE); }, KEY_CFG: KEY_CFG, KEY_CACHE: KEY_CACHE,
+    history: function () { return rd(KEY_LOG) || []; },
     test: test, pending: pendingQueue, setToken: function (t) {
       var c = cfg();
       c.token = String(t || '').trim();
@@ -927,6 +989,33 @@ function fmtWhen(ts){
   return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
+function agoText(ts){
+  const n = Number(ts) || 0;
+  if (!n) return '还没同步';
+  const s = Math.max(0, Math.floor((Date.now() - n) / 1000));
+  if (s < 60) return '刚刚';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+  if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+  if (s < 604800) return Math.floor(s / 86400) + ' 天前';
+  return fmtWhen(n);
+}
+
+function syncBarHTML(){
+  const C = window.__xzCloud;
+  if (!C) return `<button class="syncbar" id="syncBar"><span class="d"></span><span class="t">本地预览 · 未接云端</span><span class="go">设置 ›</span></button>`;
+  const c = C.cfg ? C.cfg() : {};
+  if (!c.token) return `<button class="syncbar" id="syncBar"><span class="d warn"></span><span class="t">还没配置云端账本</span><span class="go">去设置 ›</span></button>`;
+  const pending = C.pending ? C.pending().length : 0;
+  const logs = C.history ? C.history() : [];
+  const last = logs[0], lastOk = logs.find(x => x.ok);
+  let cls = 'ok', text = '';
+  if (pending) { cls = 'warn'; text = '待上传 ' + pending + ' 笔 · 点此处理'; }
+  else if (last && !last.ok) { cls = 'bad'; text = '上次同步失败 · ' + agoText(last.at); }
+  else if (lastOk) { text = '已同步 · ' + agoText(lastOk.at); }
+  else { text = '已配置 · 等待首次同步'; }
+  return `<button class="syncbar" id="syncBar"><span class="d ${cls}"></span><span class="t">${text}</span><span class="go">设置 ›</span></button>`;
+}
+
 function errText(e){
   const m = (e && e.message) ? e.message : '未知原因';
   if (/401/.test(m)) return '令牌无效或已过期（401）';
@@ -941,6 +1030,7 @@ function renderSettings(){
   const c = cloud ? C.cfg() : {};
   const pending = (cloud && C.pending) ? C.pending().length : 0;
   const cache = (cloud && C.cache) ? C.cache() : null;
+  const logs = (cloud && C.history) ? C.history() : [];
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const status = !cloud ? '<span class="dot"></span>本地预览，未接云端'
@@ -959,6 +1049,19 @@ function renderSettings(){
         <div class="set-res" id="setRes">${cloud ? (c.token ? '还没测试。点上面的按钮，会检查令牌、Gist 和账本文件。' : '先填下面的令牌，再点测试。') : '这是本地预览版，没有云端接口。'}</div>
         <button class="set-btn ghost" id="setPull" ${(!cloud || !c.token) ? 'disabled' : ''}>立即检查云端更新</button>
         <button class="set-btn ghost" id="setPush" ${(!cloud || !c.token) ? 'disabled' : ''}>上传待同步记录</button>
+      </div>
+      <div class="set-card">
+        <div class="set-h">同步记录 · 最近 10 次</div>
+        <div class="set-log">${logs.length ? logs.map(x => {
+          const pull = x.t === 'pull';
+          const label = pull ? '拉取云端' : '上传手机记录';
+          return `<div class="logrow">
+            <span class="d ${x.ok ? 'ok' : 'bad'}"></span>
+            <div class="main"><div class="t">${label} · ${x.ok ? '成功' : '失败'}</div>
+              <div class="m">${esc(x.msg || (x.ok ? '完成' : '未知原因'))}${x.ms ? ' · ' + x.ms + ' ms' : ''}</div></div>
+            <span class="at">${fmtWhen(x.at)}</span>
+          </div>`;
+        }).join('') : '<div class="logempty">还没有同步记录。点下面的按钮跑一次，就会记在这里。</div>'}</div>
       </div>
       <div class="set-card">
         <div class="set-h">GitHub 令牌</div>
@@ -1115,6 +1218,7 @@ function renderHome(){
   const mPrevTo = pm + '-' + pad(daysInMonth(pm));
 
   $('#view-home').innerHTML = `
+    ${syncBarHTML()}
     <div class="card hero" data-hero="1">
       <div class="lb">${heroLabel}</div>
       <div class="big"><em>¥</em><b>${heroValue.split('.')[0]}<i>.${heroValue.split('.')[1]}</i></b></div>
@@ -1142,6 +1246,8 @@ function renderHome(){
         </div>`).join('') : '<div class="empty">本月还没支出</div>'}
     </div>
   `;
+  const sb = $('#syncBar');
+  if (sb) sb.onclick = () => switchView('settings');
 }
 
 function rowHTML(r, key){
