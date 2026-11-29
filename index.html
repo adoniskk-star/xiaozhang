@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-28T20:53:12Z">
+<meta name="xz-build" content="2026-11-29T01:42:42Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -220,6 +220,9 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
 .sub-sum .v{font-size:24px;font-weight:500;margin-top:4px}
 .sub-sum .v small{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px}
 .sub-sum .meta{font-size:11.5px;color:var(--muted);margin-top:6px}
+.sub-sum-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sub-add{width:30px;height:30px;border:1px solid var(--hair2);border-radius:50%;background:var(--raised);color:var(--ink);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+.sub-add:active{background:var(--card)}
 .sub-card{padding:14px 16px;margin-top:10px;display:flex;gap:12px;align-items:flex-start}
 .sub-card .dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:0 0 8px}
 .sub-card .mid{flex:1;min-width:0}
@@ -835,7 +838,8 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   }
 
   function applySubPatches(payload) {
-    if (!payload || !payload.subs) return payload;
+    if (!payload) return payload;
+    if (!Array.isArray(payload.subs)) payload.subs = [];
     var items = subPatchStore().items;
     payload.subs.forEach(function (s) {
       var p = items[s.id] || items['name:' + s.n];
@@ -852,6 +856,26 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
       if (p.plan != null) s.plan = p.plan;
       if (p.status != null) s.st = p.status;
       s.sv = Number(p.updatedAt) || 0;
+    });
+    Object.keys(items).forEach(function (k) {
+      var p = items[k];
+      if (!p || !p.create) return;
+      if (payload.subs.some(function (s) { return s.id === k; })) return;
+      payload.subs.push({
+        id: k,
+        n: p.name || '新订阅',
+        a: Number(p.amount) || 0,
+        cur: p.currency || 'CNY',
+        cy: p.cycle || 'month',
+        cd: Number(p.customDays) || 0,
+        cu: p.customUnit || '天',
+        nd: p.nextDate || '',
+        ed: p.endDate || '',
+        cat: p.category || '其他',
+        plan: p.plan || '',
+        st: p.status || '手动续费',
+        sv: Number(p.updatedAt) || 0
+      });
     });
     return payload;
   }
@@ -897,17 +921,18 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     if (!res.ok) throw new Error('HTTP ' + res.status);
   }
 
-  async function saveSub(id, fields) {
+  async function saveSub(id, fields, create) {
     if (!id) throw new Error('这个订阅缺少标识，不能保存');
-    var p = Object.assign({}, fields, { updatedAt: Date.now() });
     var st = subPatchStore();
+    var old = st.items[id] || {};
+    var p = Object.assign({}, fields, { updatedAt: Date.now(), create: !!(create || old.create) });
     st.items[id] = p;
     st.updatedAt = p.updatedAt;
     wr(KEY_SUB, st);
     applySubPatches(window.XZ);
     try {
       await pushSubPatches();
-      addLog('push', true, '订阅已更新 · ' + (p.name || id), 0);
+      addLog('push', true, (p.create ? '订阅已新增 · ' : '订阅已更新 · ') + (p.name || id), 0);
       return { local: true, remote: true };
     } catch (e) {
       addLog('push', false, '订阅只存本机，未上传：' + errMsg(e), 0);
@@ -1593,7 +1618,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.30';
+  const APP_VER = '1.0.31';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2000,24 +2025,28 @@ function saveToken(){
 }
 
 function openSubEdit(i){
-  const s = XZ.subs[i];
+  const isNew = i == null || i < 0;
+  const s = isNew ? {
+    n:'', a:'', cur:'CNY', cy:'month', nd:addDays(today(), 30), ed:'',
+    cat:'其他', plan:'', st:'自动续费', cd:0, cu:'天'
+  } : XZ.subs[i];
   if (!s) return;
-  const key = s.id || ('name:' + s.n);
+  const key = isNew ? null : (s.id || ('name:' + s.n));
   const cycle = s.cy || 'month';
-  const manual = (s.st || '手动续费') === '手动续费';
+  const manual = (s.st || (isNew ? '自动续费' : '手动续费')) === '手动续费';
   const endVal = s.ed || (manual ? s.nd : '') || '';
   const cats = Array.from(new Set(allCatNames().concat([s.cat || '其他'])));
-  const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已扣费', '已取消'].concat([s.st || '手动续费'])));
+  const stats = Array.from(new Set(['自动续费', '手动续费', '试用期', '已扣费', '已取消'].concat([s.st || (isNew ? '自动续费' : '手动续费')])));
   const units = ['天', '周', '月', '年'];
   $('#mask').style.zIndex = '46';
   $('#sheet').style.zIndex = '47';
   $('#sheet').innerHTML = `
     <div class="sh-wrap">
       <div class="grab"></div>
-      <div class="sh-top"><button class="sh-x" id="closeSubEdit">✕</button><span style="font-size:15px;font-weight:500">编辑订阅</span><span style="width:40px"></span></div>
+      <div class="sh-top"><button class="sh-x" id="closeSubEdit">✕</button><span style="font-size:15px;font-weight:500">${isNew ? '新增订阅' : '编辑订阅'}</span><span style="width:40px"></span></div>
       <div class="f"><label>名称</label><input id="seName" value="${esc(s.n || '')}" placeholder="订阅名称"></div>
       <div class="f2">
-        <div class="f"><label>金额</label><input id="seAmount" inputmode="decimal" value="${esc(String(s.a || 0))}"></div>
+        <div class="f"><label>金额</label><input id="seAmount" inputmode="decimal" value="${esc(s.a == null ? '' : String(s.a))}"></div>
         <div class="f"><label>币种</label><select id="seCurrency">${['CNY', 'HKD', 'USD', 'JPY', 'EUR'].map(c => `<option value="${c}" ${s.cur === c ? 'selected' : ''}>${SIGN[c] || c} ${c}</option>`).join('')}</select></div>
       </div>
       <div class="f2">
@@ -2036,10 +2065,10 @@ function openSubEdit(i){
       <div class="f" id="seEndWrap" style="${cycle === 'buyout' ? 'display:none' : ''}"><label>结束时间</label><input type="date" id="seEnd" value="${esc(endVal)}"></div>
       <div class="f2">
         <div class="f"><label>分类</label><select id="seCat">${cats.map(c => `<option ${(s.cat || '其他') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-        <div class="f"><label>状态</label><select id="seStatus">${stats.map(st => `<option ${(s.st || '手动续费') === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
+        <div class="f"><label>状态</label><select id="seStatus">${stats.map(st => `<option ${(s.st || (isNew ? '自动续费' : '手动续费')) === st ? 'selected' : ''}>${esc(st)}</option>`).join('')}</select></div>
       </div>
       <div class="f"><label>套餐</label><input id="sePlan" value="${esc(s.plan || '')}" placeholder="例如 VIP 年卡"></div>
-      <button class="save" id="saveSubEdit">保存修改</button>
+      <button class="save" id="saveSubEdit">${isNew ? '添加订阅' : '保存修改'}</button>
     </div>`;
   $('#mask').classList.add('on');
   $('#sheet').classList.add('on');
@@ -2063,13 +2092,16 @@ function openSubEdit(i){
   $('#seCycle').onchange = syncDateFields;
   $('#seStatus').onchange = syncDateFields;
   syncDateFields();
-  $('#saveSubEdit').onclick = () => saveSubEdit(i, key);
+  $('#saveSubEdit').onclick = () => saveSubEdit(isNew ? -1 : i, key);
 }
 
 async function saveSubEdit(i, id){
+  const isNew = i == null || i < 0;
   const name = ($('#seName').value || '').trim();
-  const amount = Number(($('#seAmount').value || '').trim());
+  const amountRaw = ($('#seAmount').value || '').trim();
   if (!name) { toast('名称不能为空'); return; }
+  if (isNew && amountRaw === '') { toast('先填金额，免费填 0'); return; }
+  const amount = Number(amountRaw || 0);
   if (!isFinite(amount) || amount < 0) { toast('金额填得不对'); return; }
   const cycle = $('#seCycle').value;
   const statusVal = $('#seStatus').value;
@@ -2087,26 +2119,40 @@ async function saveSubEdit(i, id){
     plan: ($('#sePlan').value || '').trim(),
     status: statusVal
   };
+  if (!id) id = 'ms_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const btn = $('#saveSubEdit');
-  btn.disabled = true; btn.textContent = '保存中…';
+  btn.disabled = true; btn.textContent = isNew ? '添加中…' : '保存中…';
   try {
     const C = window.__xzCloud;
     if (C && C.saveSub) {
-      const r = await C.saveSub(id, fields);
-      if (r && r.remote) toast('订阅已保存');
+      const r = await C.saveSub(id, fields, isNew);
+      if (r && r.remote) toast(isNew ? '订阅已添加' : '订阅已保存');
       else toast('已存本机，云端上传失败：' + (r && r.error ? r.error : '稍后再试'));
     } else {
-      const s = XZ.subs[i];
-      Object.assign(s, { n: name, a: amount, cur: fields.currency, cy: cycle, cd: fields.customDays,
-        cu: fields.customUnit, nd: fields.nextDate, ed: fields.endDate, cat: fields.category,
-        plan: fields.plan, st: fields.status });
-      toast('本地预览，只改了这一页');
+      if (isNew) {
+        XZ.subs.push({ id: id, n: name, a: amount, cur: fields.currency, cy: cycle,
+          cd: fields.customDays, cu: fields.customUnit, nd: fields.nextDate, ed: fields.endDate,
+          cat: fields.category, plan: fields.plan, st: fields.status, sv: Date.now() });
+      } else {
+        const s = XZ.subs[i];
+        Object.assign(s, { n: name, a: amount, cur: fields.currency, cy: cycle, cd: fields.customDays,
+          cu: fields.customUnit, nd: fields.nextDate, ed: fields.endDate, cat: fields.category,
+          plan: fields.plan, st: fields.status });
+      }
+      toast(isNew ? '本地预览，已添加到这一页' : '本地预览，只改了这一页');
     }
     closeSheet();
     renderAll();
-    if (XZ.subs[i]) openSubDetail(i); else closeDetail();
+    if (isNew) {
+      const ni = XZ.subs.findIndex(s => s.id === id);
+      if (ni >= 0) openSubDetail(ni); else closeDetail();
+    } else if (XZ.subs[i]) {
+      openSubDetail(i);
+    } else {
+      closeDetail();
+    }
   } catch (e) {
-    btn.disabled = false; btn.textContent = '保存修改';
+    btn.disabled = false; btn.textContent = isNew ? '添加订阅' : '保存修改';
     toast('保存失败：' + errText(e));
   }
 }
@@ -2290,7 +2336,10 @@ function renderSubs(){
   const todayStr = today();
   $('#view-subs').innerHTML = `
     <div class="card sub-sum">
-      <div class="k">订阅每年花掉</div>
+      <div class="sub-sum-head">
+        <div class="k">订阅每年花掉</div>
+        <button class="sub-add" id="subAdd" aria-label="添加订阅" title="添加订阅">＋</button>
+      </div>
       <div class="v">¥${money(yearly)}<small>/ 年</small></div>
       <div class="meta">${subs.length} 项使用中 · 每月约 ¥${money(yearly / 12)}</div>
     </div>
@@ -2316,6 +2365,8 @@ function renderSubs(){
       </div>`;
     }).join('') || '<div class="empty">还没有订阅</div>'}
   `;
+  const addBtn = $('#subAdd');
+  if (addBtn) addBtn.onclick = () => openSubEdit(-1);
 }
 
 function yearMonths(y){
@@ -2995,6 +3046,12 @@ function switchView(v){
     : { home:'首页', list:'流水', subs:'订阅', insight:'洞察', settings:'设置' }[v];
   const chip = $('#monthChip');
   if (chip) chip.style.display = (v === 'subs' || v === 'insight' || v === 'cat' || v === 'settings') ? 'none' : '';
+  const fab = $('#fabAdd');
+  if (fab) {
+    const label = v === 'subs' ? '添加订阅' : '记一笔';
+    fab.title = label;
+    fab.setAttribute('aria-label', label);
+  }
   const gear = $('#setBtn'), back = $('#setBack');
   if (gear) gear.classList.toggle('on', v === 'home');
   if (back) back.classList.toggle('on', v === 'settings');
@@ -3290,7 +3347,7 @@ document.addEventListener('click', e => {
 $('.tabbar').addEventListener('click', e => {
   const b = e.target.closest('button[data-v]'); if (b) switchView(b.dataset.v);
 });
-$('#fabAdd').onclick = openSheet;
+$('#fabAdd').onclick = () => { if (S.view === 'subs') openSubEdit(-1); else openSheet(); };
 $('#monthChip').onclick = () => { if (S.view === 'list') return; switchView('list'); };
 $('#setBtn').onclick = () => switchView('settings');
 $('#setBack').onclick = () => switchView('home');
