@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-29T01:42:42Z">
+<meta name="xz-build" content="2026-11-29T01:46:48Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -811,7 +811,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     try { await mergeMeta(await fetchMeta()); } catch (e) {}
     applyMeta(out);
     try { mergeSubPatches(await fetchSubPatches()); } catch (e) {}
-    applySubPatches(out);
+    applySubPatches(out, true);
     pruneQueue(out);
     return out;
   }
@@ -837,10 +837,11 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     return (s && s.items && typeof s.items === 'object') ? s : { items: {}, updatedAt: 0 };
   }
 
-  function applySubPatches(payload) {
+  function applySubPatches(payload, pruneMerged) {
     if (!payload) return payload;
     if (!Array.isArray(payload.subs)) payload.subs = [];
     var items = subPatchStore().items;
+    var pruned = false;
     payload.subs.forEach(function (s) {
       var p = items[s.id] || items['name:' + s.n];
       if (!p || (Number(p.updatedAt) || 0) <= (Number(s.sv) || 0)) return;
@@ -860,7 +861,14 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     Object.keys(items).forEach(function (k) {
       var p = items[k];
       if (!p || !p.create) return;
-      if (payload.subs.some(function (s) { return s.id === k; })) return;
+      var existing = payload.subs.find(function (s) { return s.id === k; });
+      if (existing) {
+        if (pruneMerged && (Number(existing.sv) || 0) >= (Number(p.updatedAt) || 0)) {
+          delete items[k];
+          pruned = true;
+        }
+        return;
+      }
       payload.subs.push({
         id: k,
         n: p.name || '新订阅',
@@ -877,6 +885,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
         sv: Number(p.updatedAt) || 0
       });
     });
+    if (pruned) wr(KEY_SUB, { items: items, updatedAt: Date.now() });
     return payload;
   }
 
