@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-03T14:24:13Z">
+<meta name="xz-build" content="2026-12-03T14:29:03Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -2294,7 +2294,7 @@ function rowHTML(r, key){
   const sub = r[5] && r[5] !== cat ? r[5] : '';
   const t1 = sub || r[7] || cat;
   const t2 = [sub ? cat : '', sub ? r[7] : '', r[6], r[5] ? '' : ''].filter(Boolean).join(' · ') || cat;
-  return `<div class="row ${r[8] ? 'muted' : ''}"${key === undefined ? '' : ` data-k="${key}"`}>
+  return `<div class="row ${(r[8] || r[10]) ? 'muted' : ''}"${key === undefined ? '' : ` data-k="${key}"`}>
     <span class="dot" style="background:${colorOf(cat)}"></span>
     <div class="mid">
       <div class="t1">${esc(t1)}${(r[8] || r[10]) ? '<span class="tag">不计收支</span>' : ''}${r[11] && r[2] === 1 ? '<span class="tag">不计预算</span>' : ''}</div>
