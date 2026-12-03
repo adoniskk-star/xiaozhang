@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-03T16:37:49Z">
+<meta name="xz-build" content="2026-12-03T16:41:04Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -2548,8 +2548,8 @@ function statCard(label, range, from, to){
   return `<div class="card period">
     <div class="k"><span>${label}</span><span>${range}</span></div>
     <div class="pv">
-      <span>支<b>¥${money(sumR(rows, 1))}</b></span>
       <span>收<b class="inc">¥${money(sumR(rows, 2))}</b></span>
+      <span>支<b>¥${money(sumR(rows, 1))}</b></span>
     </div>
   </div>`;
 }
