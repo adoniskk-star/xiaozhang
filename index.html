@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-11-29T01:46:48Z">
+<meta name="xz-build" content="2026-12-03T13:58:19Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -731,7 +731,9 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
         r.account || '',
         r.merchant || '',
         r.excluded ? 1 : 0,
-        r.mobileId || ''
+        r.mobileId || '',
+        r.noStats ? 1 : 0,
+        r.noBudget ? 1 : 0
       ]);
     }
     rows.sort(function (a, b) { return a[0] === b[0] ? (b[1] > a[1] ? 1 : -1) : (a[0] > b[0] ? -1 : 1); });
@@ -1532,11 +1534,11 @@ function daysLeft(m){
   return daysInMonth(m) - Number(t.slice(8,10)) + 1;
 }
 
-// 合并手机本地新增记录（格式与 data.js 行一致：[日期,HHMM,type,金额,一级,二级,账户,商户,excluded]）
+// 合并手机本地新增记录（格式与 data.js 行一致：[日期,HHMM,type,金额,一级,二级,账户,商户,excluded,mobileId,noStats,noBudget]）
 // 缓存一份本地行，保证同一次渲染里 allRecords() 返回相同对象引用（列表要用 indexOf 取 key）
 let _localRows = null;
 function localRows(){
-  if (!_localRows) _localRows = S.added.map(r => [r.d, r.t, r.k, r.a, r.c, r.s, r.acc, r.m, 0, r.id || '']);
+  if (!_localRows) _localRows = S.added.map(r => [r.d, r.t, r.k, r.a, r.c, r.s, r.acc, r.m, 0, r.id || '', 0, 0]);
   return _localRows;
 }
 function allRecords(){
@@ -1547,7 +1549,10 @@ function monthRecs(m){
   return allRecords().filter(r => r[0].slice(0,7) === m)
     .sort((a, b) => a[0] === b[0] ? String(b[1] || '').localeCompare(String(a[1] || '')) : (a[0] < b[0] ? 1 : -1));
 }
-function sum(rows, type){ return rows.filter(r => r[2] === type && !r[8]).reduce((a, r) => a + r[3], 0); }
+function statsOk(r){ return !r[8] && !r[10]; }
+function budgetOk(r){ return !r[8] && !r[11]; }
+function sum(rows, type){ return rows.filter(r => r[2] === type && statsOk(r)).reduce((a, r) => a + r[3], 0); }
+function sumBudget(rows){ return rows.filter(r => r[2] === 1 && budgetOk(r)).reduce((a, r) => a + r[3], 0); }
 
 /* ========== 渲染 ========== */
 function renderAll(){
@@ -1627,7 +1632,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.31';
+  const APP_VER = '1.0.32';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2192,20 +2197,21 @@ function renderHome(){
   const net = inc - exp;
   const bud = XZ.budget || { total: 0, byCategory: {} };
   const hasBudget = (bud.total || 0) > 0;
-  const rest = hasBudget ? bud.total - exp : 0;
+  const expBudget = sumBudget(recs);
+  const rest = hasBudget ? bud.total - expBudget : 0;
   const left = daysLeft(m);
   const perDay = hasBudget && left > 0 ? rest / left : 0;
-  const ratio = hasBudget ? Math.min(exp / bud.total, 1) : 0;
-  const over = hasBudget && exp > bud.total;
+  const ratio = hasBudget ? Math.min(expBudget / bud.total, 1) : 0;
+  const over = hasBudget && expBudget > bud.total;
   const tone = !hasBudget ? 'dim' : over ? 'over' : (ratio > .8 ? 'tight' : '');
-  const toneText = !hasBudget ? '预算未设置' : over ? '已超 ¥' + money(exp - bud.total) : ratio > .8 ? '偏紧 · 还剩 ' + left + ' 天' : '宽松 · 还剩 ' + left + ' 天';
+  const toneText = !hasBudget ? '预算未设置' : over ? '已超 ¥' + money(expBudget - bud.total) : ratio > .8 ? '偏紧 · 还剩 ' + left + ' 天' : '宽松 · 还剩 ' + left + ' 天';
 
   const heroValue = hasBudget ? money(Math.max(rest, 0)) : money(exp);
   const heroLabel = hasBudget ? '可放心消费' : '本月支出';
 
   const recent = allRecords().slice(0, 6);
   const byCat = new Map();
-  recs.filter(r => r[2] === 1 && !r[8]).forEach(r => byCat.set(r[4], (byCat.get(r[4]) || 0) + r[3]));
+  recs.filter(r => r[2] === 1 && statsOk(r)).forEach(r => byCat.set(r[4], (byCat.get(r[4]) || 0) + r[3]));
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const catTotal = [...byCat.values()].reduce((a, b) => a + b, 0);
   const mFrom = m + '-01';
@@ -2225,7 +2231,7 @@ function renderHome(){
     </div>
 
     <div class="pair">
-      <div class="card cell"><div class="k">本月收入</div><div class="v" style="color:var(--inc)">¥${money(inc)}</div><div class="s">共 ${recs.filter(r=>r[2]===2).length} 笔</div></div>
+      <div class="card cell"><div class="k">本月收入</div><div class="v" style="color:var(--inc)">¥${money(inc)}</div><div class="s">共 ${recs.filter(r=>r[2]===2 && statsOk(r)).length} 笔</div></div>
       <div class="card cell"><div class="k">本月结余</div><div class="v" style="color:${net>=0?'var(--inc)':'var(--exp)'}">¥${money(net)}</div><div class="s">${net>=0?'收大于支':'支大于收'}</div></div>
     </div>
 
@@ -2257,7 +2263,7 @@ function rowHTML(r, key){
   return `<div class="row ${r[8] ? 'muted' : ''}"${key === undefined ? '' : ` data-k="${key}"`}>
     <span class="dot" style="background:${colorOf(cat)}"></span>
     <div class="mid">
-      <div class="t1">${esc(t1)}${r[8] ? '<span class="tag">不计收支</span>' : ''}</div>
+      <div class="t1">${esc(t1)}${r[8] ? '<span class="tag">不计收支</span>' : ''}${r[10] ? '<span class="tag">不计统计</span>' : ''}${r[11] && r[2] === 1 ? '<span class="tag">不计预算</span>' : ''}</div>
       <div class="t2">${esc(t2)}</div>
     </div>
     <span class="rt">${r[1] ? r[1].slice(0,2) + ':' + r[1].slice(2) : ''}</span>
@@ -2295,8 +2301,8 @@ function renderList(){
     </div>
     <div class="sumline"><span>支出 ¥${money(sum(recs,1))}</span><span>收入 ¥${money(sum(recs,2))}</span></div>
     ${groups.length ? groups.map(g => {
-      const e = g.rows.filter(x => x[0][2]===1 && !x[0][8]).reduce((a,x)=>a+x[0][3],0);
-      const i = g.rows.filter(x => x[0][2]===2 && !x[0][8]).reduce((a,x)=>a+x[0][3],0);
+      const e = g.rows.filter(x => x[0][2]===1 && statsOk(x[0])).reduce((a,x)=>a+x[0][3],0);
+      const i = g.rows.filter(x => x[0][2]===2 && statsOk(x[0])).reduce((a,x)=>a+x[0][3],0);
       const d = g.d;
       const label = (d === today() ? '今天' : (d === shiftDay(-1) ? '昨天' : '')) || (Number(d.slice(5,7)) + '月' + Number(d.slice(8,10)) + '日');
       const wk = '周' + '日一二三四五六'[new Date(d + 'T00:00:00').getDay()];
@@ -2385,7 +2391,7 @@ function yearMonths(y){
   for (let i = 1; i <= end; i++) {
     const m = y + '-' + pad(i);
     const recs = monthRecs(m);
-    out.push({ m, i, exp: sum(recs, 1), inc: sum(recs, 2), n: recs.filter(r => !r[8]).length });
+    out.push({ m, i, exp: sum(recs, 1), inc: sum(recs, 2), n: recs.filter(r => statsOk(r)).length });
   }
   return out;
 }
@@ -2422,7 +2428,7 @@ function spanDays(a, b){
   return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000) + 1;
 }
 function recsBetween(a, b){ return allRecords().filter(r => r[0] >= a && r[0] <= b); }
-function sumR(rows, t){ return rows.filter(r => r[2] === t && !r[8]).reduce((x, r) => x + r[3], 0); }
+function sumR(rows, t){ return rows.filter(r => r[2] === t && statsOk(r)).reduce((x, r) => x + r[3], 0); }
 function fmtMD(d){ return Number(d.slice(5,7)) + '/' + Number(d.slice(8,10)); }
 
 function insightPeriod(){
@@ -2484,8 +2490,8 @@ function fillBuckets(list, recs, monthly){
   recs.forEach(r => {
     const b = map.get(monthly ? r[0].slice(0,7) : r[0]);
     if (!b) return;
-    if (r[2] === 1 && !r[8]) b.exp += r[3];
-    if (r[2] === 2 && !r[8]) b.inc += r[3];
+    if (r[2] === 1 && statsOk(r)) b.exp += r[3];
+    if (r[2] === 2 && statsOk(r)) b.inc += r[3];
     b.cnt++;
   });
   return list;
@@ -2501,7 +2507,7 @@ function renderInsight(){
   const prevExp = sumR(recsBetween(P.pf, P.pt), 1);
   const diff = totalExp - prevExp;
   const pct = prevExp ? diff / prevExp * 100 : null;
-  const usedDays = new Set(recs.filter(r => !r[8]).map(r => r[0])).size;
+  const usedDays = new Set(recs.filter(r => statsOk(r)).map(r => r[0])).size;
 
   const monthly = P.kind === 'year' || (P.kind === 'range' && days > 31);
   const list = fillBuckets(makeBuckets(P.kind, P.from, P.to), recs, monthly);
@@ -2510,10 +2516,10 @@ function renderInsight(){
   const avgVal = totalExp / avg;
 
   const byCat = new Map();
-  recs.filter(r => r[2] === 1 && !r[8]).forEach(r => byCat.set(r[4], (byCat.get(r[4]) || 0) + r[3]));
+  recs.filter(r => r[2] === 1 && statsOk(r)).forEach(r => byCat.set(r[4], (byCat.get(r[4]) || 0) + r[3]));
   const catTotal = [...byCat.values()].reduce((a, b) => a + b, 0);
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const big = recs.filter(r => r[2] === 1 && !r[8]).sort((a, b) => b[3] - a[3]).slice(0, 3);
+  const big = recs.filter(r => r[2] === 1 && statsOk(r)).sort((a, b) => b[3] - a[3]).slice(0, 3);
 
   const now = new Date();
   const curYear = now.getFullYear();
@@ -2638,7 +2644,7 @@ function drillOpen(cfg){
 }
 
 function drillCat(cat, recs){
-  return recs.filter(r => r[2] === 1 && !r[8] && (r[4] || '其他') === cat);
+  return recs.filter(r => r[2] === 1 && statsOk(r) && (r[4] || '其他') === cat);
 }
 
 function renderDrill(){
@@ -2702,12 +2708,12 @@ function renderDrill(){
   } else if (d.kind === 'cats') {
     S._drillLabel = esc(d.label) + ' · 全部分类';
     const byCat2 = new Map();
-    recs.filter(r => r[2] === 1 && !r[8]).forEach(r => { const k = r[4] || '其他'; byCat2.set(k, (byCat2.get(k) || 0) + r[3]); });
+    recs.filter(r => r[2] === 1 && statsOk(r)).forEach(r => { const k = r[4] || '其他'; byCat2.set(k, (byCat2.get(k) || 0) + r[3]); });
     const ctot2 = [...byCat2.values()].reduce((a, b) => a + b, 0);
     const cats2 = [...byCat2.entries()].sort((a, b) => b[1] - a[1]);
     hero = `<div class="card drill-hero">
       <div class="k">${esc(d.label)} · 支出分类</div>
-      <div class="v">¥${money(totalExp)}<small>${cats2.length} 类 · ${recs.filter(r => r[2] === 1 && !r[8]).length} 笔</small></div>
+      <div class="v">¥${money(totalExp)}<small>${cats2.length} 类 · ${recs.filter(r => r[2] === 1 && statsOk(r)).length} 笔</small></div>
       <div class="cmp">点任一分类看它的走势、商户和明细</div>
     </div>`;
     trio = '';
@@ -2734,7 +2740,7 @@ function renderDrill(){
       <div class="card cell"><div class="k">笔数</div><div class="v">${recs.length}</div></div>
     </div>`;
     const byCat = new Map();
-    recs.filter(r => r[2] === 1 && !r[8]).forEach(r => { const k = r[4] || '其他'; byCat.set(k, (byCat.get(k) || 0) + r[3]); });
+    recs.filter(r => r[2] === 1 && statsOk(r)).forEach(r => { const k = r[4] || '其他'; byCat.set(k, (byCat.get(k) || 0) + r[3]); });
     const ctot = [...byCat.values()].reduce((a, b) => a + b, 0);
     const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
     body = `
@@ -3242,7 +3248,7 @@ function openDetail(key){
       <div class="damt ${ex ? 'dim' : ''}">
         <span class="sg">${sign}</span><em>CN¥</em><span class="n" id="dAmtN">${money(amt)}</span>
       </div>
-      <div class="dcat">${esc(cat)}${ex ? ' · 不计收支' : ''}</div>
+      <div class="dcat">${esc(cat)}${ex ? ' · 不计收支' : ''}${r[10] ? ' · 不计统计' : ''}${r[11] && k === 1 ? ' · 不计预算' : ''}</div>
       <div class="dwhen">${when}</div>
 
       <div class="dcard">
