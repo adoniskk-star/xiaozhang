@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-03T14:29:03Z">
+<meta name="xz-build" content="2026-12-03T14:32:43Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -707,6 +707,8 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   function rd(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
   function wr(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   function cfg() { return rd(KEY_CFG) || {}; }
+  var CACHE_VER = 13;
+  function saveCache(p) { return wr(KEY_CACHE, { at: Date.now(), v: CACHE_VER, payload: p }); }
   function errMsg(e) { return (e && e.message) ? e.message : '未知原因'; }
   function shortTime(ts) {
     var d = new Date(Number(ts) || Date.now());
@@ -1323,7 +1325,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
       wr(KEY_CFG, { token: t });
       try {
         var p = await pull();
-        if (!wr(KEY_CACHE, { at: Date.now(), payload: p })) throw new Error('本机缓存写入失败（空间不足）');
+        if (!saveCache(p)) throw new Error('本机缓存写入失败（空间不足）');
         location.reload();
       } catch (e) {
         msg('读取失败：' + (e && e.message ? e.message : '未知原因'), true);
@@ -1334,7 +1336,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
 
   function boot() {
     var c = cfg();
-    var hasCache = !!(cached && cached.payload && cached.payload.records && cached.payload.records.length);
+    var hasCache = !!(cached && cached.v === CACHE_VER && cached.payload && cached.payload.records && cached.payload.records.length && cached.payload.records[0].length >= 13);
     if (hasCache) pruneQueue(cached.payload);
     if (!hasCache) {
       if (!c.token) { ui(); return; }
@@ -1344,7 +1346,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
       box.textContent = '正在读取云端账本…';
       document.body.appendChild(box);
       pull().then(function (p) {
-        wr(KEY_CACHE, { at: Date.now(), payload: p });
+        saveCache(p);
         location.reload();
       }).catch(function (e) {
         box.remove();
@@ -1362,7 +1364,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     if (c.token) {
       pull().then(function (p) {
         if ((p.updatedAt || 0) > (window.XZ.updatedAt || 0)) {
-          if (wr(KEY_CACHE, { at: Date.now(), payload: p })) location.reload();
+          if (saveCache(p)) location.reload();
         }
       }).catch(function () {});
     }
@@ -1370,7 +1372,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
       if (document.visibilityState === 'visible' && cfg().token) {
         pull().then(function (p) {
           if ((p.updatedAt || 0) > (window.XZ.updatedAt || 0)) {
-            if (wr(KEY_CACHE, { at: Date.now(), payload: p })) location.reload();
+            if (saveCache(p)) location.reload();
           }
         }).catch(function () {});
       }
@@ -1666,7 +1668,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.34';
+  const APP_VER = '1.0.35';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
