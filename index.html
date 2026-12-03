@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-03T14:32:43Z">
+<meta name="xz-build" content="2026-12-03T16:37:49Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -350,6 +350,15 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
 .yearbar b{font-size:15px;font-weight:500;min-width:76px;text-align:center}
 .pseg{display:flex;width:100%;margin:4px 0 8px}
 .pseg button{flex:1;font-size:12.5px;padding:7px 0}
+.periods{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.period{padding:10px 12px;min-width:0}
+.period .k{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--muted);white-space:nowrap}
+.period .pv{display:block;margin-top:6px;font-size:11px;color:var(--muted)}
+.period .pv span{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:3px}
+.period .pv b{font-size:13.5px;font-weight:500;color:var(--exp);font-variant-numeric:tabular-nums;white-space:nowrap}
+.period .pv b.inc{color:var(--inc)}
+.kseg{display:flex;width:100%;margin:2px 0 6px}
+.kseg button{flex:1;font-size:12.5px;padding:7px 0}
 .rgbar{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 0 8px}
 .rgbar input{font:inherit;font-size:12.5px;color:var(--ink);background:var(--card);border:1px solid var(--hair);
   border-radius:10px;padding:7px 10px;-webkit-appearance:none;min-width:0}
@@ -1521,6 +1530,7 @@ const S = {
   year: new Date().getFullYear(),
   filter: 'all',
   period: 'year',
+  iKind: 'expense',
   range: null,
   added: loadLocal(),
 };
@@ -1668,7 +1678,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.35';
+  const APP_VER = '1.0.36';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2533,21 +2543,55 @@ function fillBuckets(list, recs, monthly){
   return list;
 }
 
+function statCard(label, range, from, to){
+  const rows = recsBetween(from, to);
+  return `<div class="card period">
+    <div class="k"><span>${label}</span><span>${range}</span></div>
+    <div class="pv">
+      <span>支<b>¥${money(sumR(rows, 1))}</b></span>
+      <span>收<b class="inc">¥${money(sumR(rows, 2))}</b></span>
+    </div>
+  </div>`;
+}
+function periodCardsHTML(scope){
+  const t = today(), tm = thisMonth(), curY = Number(t.slice(0, 4));
+  const cardMonth = scope === 'year' ? tm : (S.month || tm);
+  const cardYear = scope === 'year' ? (S.year || curY) : Number(cardMonth.slice(0, 4));
+  const mFrom = cardMonth + '-01';
+  const mTo = cardMonth + '-' + pad(daysInMonth(cardMonth));
+  const yFrom = cardYear + '-01-01';
+  const yTo = cardYear + '-12-31';
+  const wd = new Date(t + 'T00:00:00');
+  const wf = shiftDate(t, -((wd.getDay() + 6) % 7));
+  const we = shiftDate(wf, 6);
+  return `<div class="periods">
+    ${statCard('今天', fmtMD(t), t, t)}
+    ${statCard('本周', fmtMD(wf) + '–' + fmtMD(we), wf, we)}
+    ${statCard(cardMonth === tm ? '本月' : Number(cardMonth.slice(5, 7)) + '月', fmtMD(mFrom) + '–' + fmtMD(mTo), mFrom, mTo)}
+    ${statCard(cardYear === curY ? '今年' : cardYear + '年', cardYear + ' 年', yFrom, yTo)}
+  </div>`;
+}
+
 function renderInsight(){
   const ALL = allRecords();
   const P = insightPeriod();
   const recs = recsBetween(P.from, P.to);
   const totalExp = sumR(recs, 1), totalInc = sumR(recs, 2);
   const net = totalInc - totalExp;
+  const focusIsInc = S.iKind === 'income';
+  const focusTotal = focusIsInc ? totalInc : totalExp;
   const days = spanDays(P.from, P.to);
-  const prevExp = sumR(recsBetween(P.pf, P.pt), 1);
-  const diff = totalExp - prevExp;
-  const pct = prevExp ? diff / prevExp * 100 : null;
+  const prevRecs = recsBetween(P.pf, P.pt);
+  const prevExp = sumR(prevRecs, 1), prevInc = sumR(prevRecs, 2);
+  const prevFocus = focusIsInc ? prevInc : prevExp;
+  const diff = focusTotal - prevFocus;
+  const pct = prevFocus ? diff / prevFocus * 100 : null;
   const usedDays = new Set(recs.filter(r => statsOk(r)).map(r => r[0])).size;
 
   const monthly = P.kind === 'year' || (P.kind === 'range' && days > 31);
   const list = fillBuckets(makeBuckets(P.kind, P.from, P.to), recs, monthly);
-  const peak = list.filter(b => b.exp > 0).reduce((a, b) => (b.exp > (a ? a.exp : -1) ? b : a), null);
+  const peak = list.filter(b => (focusIsInc ? b.inc : b.exp) > 0).reduce((a, b) => (b[focusIsInc ? 'inc' : 'exp'] > (a ? a[focusIsInc ? 'inc' : 'exp'] : -1) ? b : a), null);
+  const peakVal = peak ? peak[focusIsInc ? 'inc' : 'exp'] : 0;
   const avg = (monthly ? list.filter(b => b.exp > 0).length : usedDays) || 1;
   const avgVal = totalExp / avg;
 
@@ -2555,7 +2599,13 @@ function renderInsight(){
   recs.filter(r => r[2] === 1 && statsOk(r)).forEach(r => byCat.set(r[4], (byCat.get(r[4]) || 0) + r[3]));
   const catTotal = [...byCat.values()].reduce((a, b) => a + b, 0);
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const big = recs.filter(r => r[2] === 1 && statsOk(r)).sort((a, b) => b[3] - a[3]).slice(0, 3);
+  const byInc = new Map();
+  recs.filter(r => r[2] === 2 && statsOk(r)).forEach(r => {
+    const k = String(r[5] || '').trim() || (r[4] || '其他');
+    byInc.set(k, (byInc.get(k) || 0) + r[3]);
+  });
+  const incCats = [...byInc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const big = recs.filter(r => r[2] === (focusIsInc ? 2 : 1) && statsOk(r)).sort((a, b) => b[3] - a[3]).slice(0, 3);
 
   const now = new Date();
   const curYear = now.getFullYear();
@@ -2603,7 +2653,8 @@ function renderInsight(){
 
   const xl = list.map((b, i) => (list.length > 15 && i % 5 !== 0 && i !== list.length - 1) ? '' : b.lb);
   const navName = P.kind === 'year' ? S.year + ' 年' : P.kind === 'month' ? monthLabel(S.month) : fmtMD(P.from) + '–' + fmtMD(P.to);
-  S._insightLabel = navName + ' · 支出 ¥' + money(totalExp);
+  const focusTitle = focusIsInc ? P.title.replace('支出', '收入') : P.title;
+  S._insightLabel = navName + ' · ' + (focusIsInc ? '收入' : '支出') + ' ¥' + money(focusTotal);
 
   $('#view-insight').innerHTML = `
     <div class="seg pseg" id="pSeg">
@@ -2612,12 +2663,13 @@ function renderInsight(){
       <button data-p="range" class="${S.period === 'range' ? 'on' : ''}">自定义</button>
     </div>
     ${nav}
+    ${periodCardsHTML(P.kind)}
 
     <div class="card ins-hero">
-      <div class="k">${P.title}${P.kind === 'range' ? '（' + fmtMD(P.from) + '–' + fmtMD(P.to) + '）' : ''}</div>
-      <div class="v">¥${money(totalExp)}</div>
-      <div class="cmp">${P.cmp} <span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat'}">${prevExp === 0 ? '暂无对比' : (diff === 0 ? '持平' : (diff > 0 ? '+' : '−') + '¥' + money(Math.abs(diff)) + (pct === null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(0) + '%）'))}</span></div>
-      <div class="cmp" style="color:var(--muted)">${P.kind === 'year' ? list.filter(b => b.cnt).length + ' 个月有记录' : usedDays + ' 天有记录'}${peak ? ' · 最高 ' + (monthly ? String(peak.lb).replace(/月$/, '') + ' 月' : fmtMD(peak.k)) + ' ¥' + money(peak.exp) : ''}</div>
+      <div class="k">${focusTitle}${P.kind === 'range' ? '（' + fmtMD(P.from) + '–' + fmtMD(P.to) + '）' : ''}</div>
+      <div class="v">¥${money(focusTotal)}</div>
+      <div class="cmp">${P.cmp} <span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat'}">${prevFocus === 0 ? '暂无对比' : (diff === 0 ? '持平' : (diff > 0 ? '+' : '−') + '¥' + money(Math.abs(diff)) + (pct === null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(0) + '%）'))}</span></div>
+      <div class="cmp" style="color:var(--muted)">${P.kind === 'year' ? list.filter(b => b.cnt).length + ' 个月有记录' : usedDays + ' 天有记录'}${peak ? ' · 最高 ' + (monthly ? String(peak.lb).replace(/月$/, '') + ' 月' : fmtMD(peak.k)) + ' ¥' + money(peakVal) : ''}</div>
     </div>
 
     <div class="trio">
@@ -2636,19 +2688,31 @@ function renderInsight(){
     <div class="sec-head"><h3>${monthly ? '逐月账单' : '按周汇总'}</h3><span class="more">${monthly ? '点月份看流水' : navName}</span></div>
     <div class="card">${head}${rows}</div>
 
-    <div class="sec-head"><h3>${navName}分类</h3><span class="more">点分类看明细</span></div>
+    <div class="seg kseg" id="kSeg">
+      <button data-k="expense" class="${S.iKind !== 'income' ? 'on' : ''}">支出构成</button>
+      <button data-k="income" class="${S.iKind === 'income' ? 'on' : ''}">收入来源</button>
+    </div>
+    <div class="sec-head"><h3>${S.iKind === 'income' ? navName + '收入来源' : navName + '分类'}</h3><span class="more">${S.iKind === 'income' ? incCats.length + ' 类 · 按二级来源' : '点分类看明细'}</span></div>
     <div class="card cats">
-      ${cats.length ? cats.map(([n, v]) => `
-        <div class="cat" data-cat="${esc(n)}" data-from="${P.from}" data-to="${P.to}" data-label="${esc(navName)}" data-pf="${P.pf}" data-pt="${P.pt}" data-back="insight" data-total="${totalExp}" style="--p:${catTotal ? Math.round(v/catTotal*100) : 0}%;--c:${colorOf(n)}">
-          <span class="dot" style="background:${colorOf(n)}"></span>
-          <span class="n">${esc(n)}</span>
-          <span class="v">¥${money(v)}<em>${catTotal ? Math.round(v/catTotal*100) : 0}%</em><i class="chev">›</i></span>
-          <span class="b"></span>
-        </div>`).join('') : '<div class="empty">这段时间还没有支出</div>'}
-      ${byCat.size > 6 ? `<div class="allcats"><button data-morecats="1" data-from="${P.from}" data-to="${P.to}" data-label="${esc(navName)}" data-pf="${P.pf}" data-pt="${P.pt}">查看全部分类（${byCat.size}）›</button></div>` : ''}
+      ${S.iKind === 'income'
+        ? (incCats.length ? incCats.map(([n, v]) => `
+          <div class="cat" style="--p:${totalInc ? Math.round(v / totalInc * 100) : 0}%;--c:${colorOf(n)}">
+            <span class="dot" style="background:${colorOf(n)}"></span>
+            <span class="n">${esc(n)}</span>
+            <span class="v">¥${money(v)}<em>${totalInc ? Math.round(v / totalInc * 100) : 0}%</em></span>
+            <span class="b"></span>
+          </div>`).join('') : '<div class="empty">这段时间还没有收入</div>')
+        : (cats.length ? cats.map(([n, v]) => `
+          <div class="cat" data-cat="${esc(n)}" data-from="${P.from}" data-to="${P.to}" data-label="${esc(navName)}" data-pf="${P.pf}" data-pt="${P.pt}" data-back="insight" data-total="${totalExp}" style="--p:${catTotal ? Math.round(v / catTotal * 100) : 0}%;--c:${colorOf(n)}">
+            <span class="dot" style="background:${colorOf(n)}"></span>
+            <span class="n">${esc(n)}</span>
+            <span class="v">¥${money(v)}<em>${catTotal ? Math.round(v / catTotal * 100) : 0}%</em><i class="chev">›</i></span>
+            <span class="b"></span>
+          </div>`).join('') : '<div class="empty">这段时间还没有支出</div>')}
+      ${S.iKind !== 'income' && byCat.size > 6 ? `<div class="allcats"><button data-morecats="1" data-from="${P.from}" data-to="${P.to}" data-label="${esc(navName)}" data-pf="${P.pf}" data-pt="${P.pt}">查看全部分类（${byCat.size}）›</button></div>` : ''}
     </div>
 
-    <div class="sec-head"><h3>最大单笔</h3></div>
+    <div class="sec-head"><h3>${focusIsInc ? '最大单笔收入' : '最大单笔支出'}</h3></div>
     <div class="card rows">${big.map(r => rowHTML(r, ALL.indexOf(r))).join('') || '<div class="empty">暂无</div>'}</div>
   `;
 
@@ -3474,6 +3538,8 @@ document.addEventListener('click', e => {
     renderAll();
     return;
   }
+  const kk = e.target.closest('#kSeg [data-k]');
+  if (kk) { S.iKind = kk.dataset.k; renderAll(); return; }
   const ym = e.target.closest('.mrow[data-m]');
   if (ym) { S.month = ym.dataset.m; renderAll(); switchView('list'); return; }
   const ct = e.target.closest('.cat[data-cat]');
