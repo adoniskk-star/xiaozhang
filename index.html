@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-03T14:11:21Z">
+<meta name="xz-build" content="2026-12-03T14:24:13Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -739,7 +739,8 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
         r.excluded ? 1 : 0,
         r.mobileId || '',
         r.noStats ? 1 : 0,
-        r.noBudget ? 1 : 0
+        r.noBudget ? 1 : 0,
+        r.id || ''
       ]);
     }
     rows.sort(function (a, b) { return a[0] === b[0] ? (b[1] > a[1] ? 1 : -1) : (a[0] > b[0] ? -1 : 1); });
@@ -1105,6 +1106,33 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   }
 
 
+  // 手机编辑桌面同步过来的记录：按桌面记录 id 写回 data.json
+  async function saveEdit(recId, fields) {
+    if (!recId) throw new Error('这条记录没有桌面 id，先刷新页面再试');
+    var raw = await readFullData();
+    var data;
+    try { data = JSON.parse(raw); } catch (e) { throw new Error('云端账本损坏，已停止保存'); }
+    var rec = (data.records || []).find(function (x) { return x && x.id === recId; });
+    if (!rec) throw new Error('云端账本里找不到这条记录');
+    var safe = {};
+    ['date', 'time', 'kind', 'amount', 'category', 'sub', 'account', 'merchant', 'note', 'noStats', 'noBudget', 'excluded'].forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(fields || {}, k)) safe[k] = fields[k];
+    });
+    Object.assign(rec, safe);
+    rec.updatedAt = Date.now();
+    data.updatedAt = Date.now();
+    var c = cfg();
+    if (!c.gist) { c.gist = await resolveGist(c.token); wr(KEY_CFG, c); }
+    var res = await fetch('https://api.github.com/gists/' + c.gist, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { 'data.json': { content: JSON.stringify(data, null, 2) } } })
+    });
+    if (!res.ok) throw new Error('写入 Gist 失败 HTTP ' + res.status);
+    try { localStorage.removeItem(KEY_CACHE); } catch (e) {}
+    return { ok: true, updatedAt: data.updatedAt };
+  }
+
   function rememberRaw(meta) {
     if (!meta || !meta.html_url) return;
     var c = cfg();
@@ -1253,7 +1281,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     };
   }
 
-  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, saveSub: saveSub, saveMeta: saveMeta, exportData: readFullData, importData: importData, del: function (id) {
+  window.__xzCloud = { pull: pull, cfg: cfg, pushQueue: pushQueue, prune: pruneQueue, saveSub: saveSub, saveMeta: saveMeta, saveEdit: saveEdit, exportData: readFullData, importData: importData, del: function (id) {
     if (!id) return;
     var a = rd(KEY_DEL) || [];
     if (a.indexOf(id) < 0) { a.push(id); wr(KEY_DEL, a); }
@@ -1544,7 +1572,7 @@ function daysLeft(m){
 // 缓存一份本地行，保证同一次渲染里 allRecords() 返回相同对象引用（列表要用 indexOf 取 key）
 let _localRows = null;
 function localRows(){
-  if (!_localRows) _localRows = S.added.map(r => [r.d, r.t, r.k, r.a, r.c, r.s, r.acc, r.m, 0, r.id || '', r.ns ? 1 : 0, r.nb ? 1 : 0]);
+  if (!_localRows) _localRows = S.added.map(r => [r.d, r.t, r.k, r.a, r.c, r.s, r.acc, r.m, 0, r.id || '', r.ns ? 1 : 0, r.nb ? 1 : 0, r.id || '']);
   return _localRows;
 }
 function allRecords(){
@@ -1556,7 +1584,7 @@ function monthRecs(m){
     .sort((a, b) => a[0] === b[0] ? String(b[1] || '').localeCompare(String(a[1] || '')) : (a[0] < b[0] ? 1 : -1));
 }
 function statsOk(r){ return !r[8] && !r[10]; }
-function budgetOk(r){ return !r[8] && !r[11]; }
+function budgetOk(r){ return !r[8] && !r[10] && !r[11]; }
 function sum(rows, type){ return rows.filter(r => r[2] === type && statsOk(r)).reduce((a, r) => a + r[3], 0); }
 function sumBudget(rows){ return rows.filter(r => r[2] === 1 && budgetOk(r)).reduce((a, r) => a + r[3], 0); }
 
@@ -1638,7 +1666,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.33';
+  const APP_VER = '1.0.34';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2269,7 +2297,7 @@ function rowHTML(r, key){
   return `<div class="row ${r[8] ? 'muted' : ''}"${key === undefined ? '' : ` data-k="${key}"`}>
     <span class="dot" style="background:${colorOf(cat)}"></span>
     <div class="mid">
-      <div class="t1">${esc(t1)}${r[8] ? '<span class="tag">不计收支</span>' : ''}${r[10] ? '<span class="tag">不计统计</span>' : ''}${r[11] && r[2] === 1 ? '<span class="tag">不计预算</span>' : ''}</div>
+      <div class="t1">${esc(t1)}${(r[8] || r[10]) ? '<span class="tag">不计收支</span>' : ''}${r[11] && r[2] === 1 ? '<span class="tag">不计预算</span>' : ''}</div>
       <div class="t2">${esc(t2)}</div>
     </div>
     <span class="rt">${r[1] ? r[1].slice(0,2) + ':' + r[1].slice(2) : ''}</span>
@@ -3110,7 +3138,10 @@ function openSheet(pre){
   A.nb = pre ? !!pre.nb : false;
   A.acc = pre ? (pre.acc || '') : '';
   A.date = pre ? (pre.d || today()) : today();
-  A.editIdx = pre ? pre.editIdx : -1;
+  A.editIdx = pre && pre.editIdx != null ? pre.editIdx : -1;
+  A.editId = pre ? (pre.editId || '') : '';
+  A.time0 = pre ? (pre.t || '') : '';
+  A.sub0 = pre ? (pre.s || '') : '';
   $('#sheet').innerHTML = `
     <div class="sh-wrap">
       <div class="grab"></div>
@@ -3147,7 +3178,7 @@ function openSheet(pre){
         </div>
       </div>
       <div class="flagbar">
-        <label class="fchk ${A.ns ? 'on' : ''}"><input type="checkbox" id="fNoStats" ${A.ns ? 'checked' : ''}><span>不计入统计</span></label>
+        <label class="fchk ${A.ns ? 'on' : ''}"><input type="checkbox" id="fNoStats" ${A.ns ? 'checked' : ''}><span>不计入收支</span></label>
         <label class="fchk ${A.nb && A.kind === 1 ? 'on' : ''}" id="fNoBudgetWrap" style="${A.kind === 1 ? '' : 'display:none'}"><input type="checkbox" id="fNoBudget" ${A.nb && A.kind === 1 ? 'checked' : ''}><span>不计入预算</span></label>
       </div>
       <div class="fhint">只影响汇总和预算进度，流水记录仍保留。</div>
@@ -3157,7 +3188,7 @@ function openSheet(pre){
         <button data-d="7">7</button><button data-d="8">8</button><button data-d="9">9</button>
         <button data-d=".">.</button><button data-d="0">0</button><button data-d="del" class="bs">⌫</button>
       </div>
-      <button class="save" id="saveBtn">${A.kind===1?'记一笔支出':A.kind===2?'记一笔收入':'记一笔转账'}</button>
+      <button class="save" id="saveBtn">${(A.editIdx >= 0 || A.editId) ? '保存修改' : A.kind===1?'记一笔支出':A.kind===2?'记一笔收入':'记一笔转账'}</button>
       <div class="picker" id="picker"></div>
     </div>
   `;
@@ -3228,7 +3259,7 @@ function setKind(k){
   if (k !== 1) A.nb = false;
   if (bw) bw.style.display = k === 1 ? 'flex' : 'none';
   if ($('#fNoBudget')) { $('#fNoBudget').checked = A.nb; $('#fNoBudget').closest('.fchk').classList.toggle('on', A.nb); }
-  $('#saveBtn').textContent = k === 1 ? '记一笔支出' : k === 2 ? '记一笔收入' : '记一笔转账';
+  $('#saveBtn').textContent = (A.editIdx >= 0 || A.editId) ? '保存修改' : k === 1 ? '记一笔支出' : k === 2 ? '记一笔收入' : '记一笔转账';
   $('#picker').classList.remove('on');
 }
 
@@ -3295,6 +3326,7 @@ function openDetail(key){
   const r = ALL[key];
   if (!r) return;
   const isLocal = key < S.added.length;
+  const rid = r[12] || '';
   const d = r[0], tm = r[1], k = r[2], amt = r[3], cat = r[4] || '其他', acc = r[6], mer = r[7], ex = r[8];
   const sign = k === 1 ? '−' : k === 2 ? '+' : '';
   const wk = '周' + '日一二三四五六'[new Date(d + 'T00:00:00').getDay()];
@@ -3307,10 +3339,10 @@ function openDetail(key){
     <div class="dtop"><button class="dback" id="dBack">‹</button><div class="dtitle">流水详情</div></div>
     <div class="dbody">
       <div class="dtile" style="background:${tint}"><span class="ch" style="color:${color}">${esc((cat || '他').slice(0,1))}</span></div>
-      <div class="damt ${ex ? 'dim' : ''}">
+      <div class="damt ${(ex || r[10]) ? 'dim' : ''}">
         <span class="sg">${sign}</span><em>CN¥</em><span class="n" id="dAmtN">${money(amt)}</span>
       </div>
-      <div class="dcat">${esc(cat)}${ex ? ' · 不计收支' : ''}${r[10] ? ' · 不计统计' : ''}${r[11] && k === 1 ? ' · 不计预算' : ''}</div>
+      <div class="dcat">${esc(cat)}${(ex || r[10]) ? ' · 不计收支' : ''}${r[11] && k === 1 ? ' · 不计预算' : ''}</div>
       <div class="dwhen">${when}</div>
 
       <div class="dcard">
@@ -3323,17 +3355,24 @@ function openDetail(key){
       ${isLocal ? `<div class="dbtns">
         <button class="dbtn" id="dEdit">编辑这笔</button>
         <button class="ddel" id="dDel">删除</button>
-      </div>` : `<div class="dnote">这条来自桌面端账本，手机上是只读的。<br>要改金额或分类，请在桌面端「小账」里改，再重新导出一次数据。</div>`}
+      </div>` : rid ? `<div class="dbtns"><button class="dbtn" id="dEdit">编辑这笔</button></div>
+        <div class="dnote">保存后会同步到云端，桌面端下次同步时更新。</div>` : `<div class="dnote">这条记录没有云端 id，先刷新页面再编辑。</div>`}
     </div>
   `;
   $('#detail').classList.add('on');
   $('#dBack').onclick = closeDetail;
-  if (isLocal) {
+  if (isLocal || rid) {
     $('#dEdit').onclick = () => {
-      const l = S.added[key];
       closeDetail();
-      openSheet({ k: l.k, a: l.a, c: l.c, s: l.s, ns: l.ns, nb: l.nb, acc: l.acc, d: l.d, m: l.m, editIdx: key });
+      if (isLocal) {
+        const l = S.added[key];
+        openSheet({ k: l.k, a: l.a, c: l.c, s: l.s, ns: l.ns, nb: l.nb, acc: l.acc, d: l.d, t: l.t, m: l.m, editIdx: key });
+      } else {
+        openSheet({ k, a: amt, c: cat, s: r[5], ns: !!(r[10] || r[8]), nb: !!r[11], acc, d, t: tm, m: mer, editId: rid });
+      }
     };
+  }
+  if (isLocal) {
     $('#dDel').onclick = () => {
       if (!window.confirm('删除这一笔？删掉就找不回来了')) return;
       const l = S.added[key];
@@ -3355,12 +3394,13 @@ function saveRecord(){
   const amt = Number(A.amt);
   if (!amt || amt <= 0) { toast('先填金额'); return; }
   const now = new Date();
-  const keepT = A.editIdx >= 0 && S.added[A.editIdx] ? S.added[A.editIdx].t : '';
+  const keepT = A.editIdx >= 0 && S.added[A.editIdx] ? S.added[A.editIdx].t : A.time0;
   const row = {
     d: A.date || today(), t: keepT || pad(now.getHours()) + pad(now.getMinutes()), k: A.kind,
     a: Math.round(amt * 100) / 100, c: A.cat, s: A.sub || '', acc: A.acc, m: $('#mer').value.trim() || '',
     ns: !!A.ns, nb: A.kind === 1 ? !!A.nb : false
   };
+  if (A.editId && A.editIdx < 0) { saveRemote(row); return; }
   if (A.editIdx >= 0) {
     const old = S.added[A.editIdx];
     S.added[A.editIdx] = Object.assign({}, old, row, { ct: Date.now() });
@@ -3375,6 +3415,36 @@ function saveRecord(){
   closeSheet();
   toast((edit ? '已更新 · ¥' : '记下了 · ¥') + money(amt));
   renderAll();
+}
+
+function saveRemote(row){
+  const btn = $('#saveBtn');
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '保存中…';
+  const kind = row.k === 1 ? 'expense' : row.k === 2 ? 'income' : 'transfer';
+  const fields = {
+    date: row.d, time: row.t.slice(0, 2) + ':' + row.t.slice(2), kind,
+    amount: row.a, category: row.c || '其他', sub: kind === 'transfer' ? (A.sub0 || '') : row.s,
+    account: row.acc || '', merchant: row.m || '',
+    noStats: !!row.ns, noBudget: kind === 'expense' ? !!row.nb : false, excluded: false
+  };
+  Promise.resolve(window.__xzCloud && __xzCloud.saveEdit ? __xzCloud.saveEdit(A.editId, fields) : Promise.reject(new Error('云端未就绪，先刷新页面')))
+    .then(() => {
+      const xr = XZ.records.find(x => x[12] === A.editId);
+      if (xr) {
+        xr[0] = row.d; xr[1] = row.t; xr[2] = row.k; xr[3] = row.a; xr[4] = row.c; xr[5] = fields.sub;
+        xr[6] = row.acc; xr[7] = row.m; xr[8] = 0; xr[10] = row.ns ? 1 : 0; xr[11] = row.nb ? 1 : 0;
+      }
+      closeSheet();
+      toast('已同步修改 · ¥' + money(row.a));
+      renderAll();
+    })
+    .catch(e => {
+      btn.disabled = false;
+      btn.textContent = old;
+      toast('保存失败：' + (e && e.message ? e.message : '未知原因'));
+    });
 }
 
 function toast(msg){
