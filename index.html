@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-03T16:41:04Z">
+<meta name="xz-build" content="2026-12-04T13:09:40Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1678,7 +1678,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.36';
+  const APP_VER = '1.0.37';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2132,7 +2132,8 @@ function openSubEdit(i){
     </div>`;
   $('#mask').classList.add('on');
   $('#sheet').classList.add('on');
-  $('#closeSubEdit').onclick = closeSheet;
+  navOpen(() => closeSheet(true), 'sheet');
+  $('#closeSubEdit').onclick = () => closeSheet();
   const syncDateFields = () => {
     const buy = $('#seCycle').value === 'buyout';
     const man = $('#seStatus').value === '手动续费';
@@ -2741,6 +2742,21 @@ function drillOpen(cfg){
   S.drill = cfg;
   renderAll();
   switchView('cat');
+  navOpen(() => drillBack(true), 'drill');
+}
+
+function drillBack(fromNav){
+  if (!fromNav) {
+    if (S.view !== 'cat') return;
+    navClose();
+    return;
+  }
+  const d = S.drill;
+  if (!d) { switchView('insight'); return; }
+  if (d.prev) { S.drill = d.prev; renderAll(); switchView('cat'); return; }
+  S.drill = null;
+  switchView(d.back || 'insight');
+  renderMeta();
 }
 
 function drillCat(cat, recs){
@@ -2862,12 +2878,7 @@ function renderDrill(){
     <div class="drill-h"><button id="drillBack">‹</button><span class="t">返回${parentName}</span></div>
     ${hero}${trio}${body}
   `;
-  $('#drillBack').onclick = () => {
-    if (d.prev) { S.drill = d.prev; renderAll(); switchView('cat'); return; }
-    S.drill = null;
-    switchView(d.back || 'insight');
-    renderMeta();
-  };
+  $('#drillBack').onclick = () => drillBack();
 }
 
 /* ===== 订阅详情 ===== */
@@ -3055,7 +3066,8 @@ function openSubDetail(i){
     </div>
   `;
   $('#detail').classList.add('on');
-  $('#dBack').onclick = closeDetail;
+  $('#dBack').onclick = () => closeDetail();
+  navOpen(() => closeDetail(true), 'detail');
   const detailTop = () => { const b = $('#detail .dbody'); return b ? b.scrollTop : 0; };
   const onChange = (id, fn) => {
     const el = $('#' + id);
@@ -3195,6 +3207,68 @@ function dayLabel(d){
   return (Number(p[1])) + '月' + Number(p[2]) + '日 周' + wk + (d === today() ? ' · 现在' : '');
 }
 
+/* ===== 返回栈：让系统返回键、左缘侧滑都能逐层退出 ===== */
+const NAV = { stack: [], ignore: false, pend: 0 };
+function navOpen(close, key){
+  if (key && NAV.stack.some(x => x.key === key)) return;
+  if (NAV.pend > 0) {
+    // 同一轮里先关一层再开一层：沿用历史条目，不新增
+    NAV.pend--;
+    NAV.stack.push({ close, key: key || '' });
+    try { history.replaceState({ xz: NAV.stack.length }, ''); } catch (e) {}
+    return;
+  }
+  NAV.stack.push({ close, key: key || '' });
+  try { history.pushState({ xz: NAV.stack.length }, ''); } catch (e) {}
+}
+function navFlush(){
+  if (!NAV.pend) return;
+  const n = NAV.pend;
+  NAV.pend = 0;
+  NAV.ignore = true;
+  try { history.go(-n); } catch (e) { NAV.ignore = false; }
+}
+function navClose(){
+  if (!NAV.stack.length) return false;
+  const top = NAV.stack.pop();
+  try { top.close(); } catch (e) {}
+  NAV.pend++;
+  setTimeout(navFlush, 0);
+  return true;
+}
+function navClear(){
+  if (!NAV.stack.length) return;
+  while (NAV.stack.length) { const t = NAV.stack.pop(); try { t.close(); } catch (e) {} }
+  NAV.pend = 1;
+  setTimeout(navFlush, 0);
+}
+window.addEventListener('popstate', () => {
+  if (NAV.ignore) { NAV.ignore = false; return; }
+  const top = NAV.stack.pop();
+  if (top) { try { top.close(); } catch (e) {} }
+});
+/* 左缘向右滑动 = 返回（宽 26px 内起手，滑动超过 60px） */
+(function(){
+  let sx = 0, sy = 0, armed = false;
+  const EDGE = 26, NEED = 60;
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { armed = false; return; }
+    const t = e.touches[0];
+    armed = t.clientX <= EDGE;
+    sx = t.clientX; sy = t.clientY;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!armed || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX - sx > NEED && Math.abs(t.clientY - sy) < 60) {
+      armed = false;
+      if (!navClose()) return;
+    }
+  }, { passive: true });
+  document.addEventListener('touchend', () => { armed = false; }, { passive: true });
+  document.addEventListener('touchcancel', () => { armed = false; }, { passive: true });
+})();
+
 function openSheet(pre){
   A.kind = pre ? pre.k : 1;
   A.amt = pre ? String(pre.a || '') : '';
@@ -3287,10 +3361,11 @@ function openSheet(pre){
     A.date = e.target.value || today();
     $('#dateV').textContent = dayLabel(A.date);
   });
-  $('#closeSheet').onclick = closeSheet;
+  $('#closeSheet').onclick = () => closeSheet();
   $('#saveBtn').onclick = saveRecord;
   $('#mask').classList.add('on');
   $('#sheet').classList.add('on');
+  navOpen(() => closeSheet(true), 'sheet');
 }
 
 function numPress(d){
@@ -3326,7 +3401,7 @@ function setKind(k){
   if (bw) bw.style.display = k === 1 ? 'flex' : 'none';
   if ($('#fNoBudget')) { $('#fNoBudget').checked = A.nb; $('#fNoBudget').closest('.fchk').classList.toggle('on', A.nb); }
   $('#saveBtn').textContent = (A.editIdx >= 0 || A.editId) ? '保存修改' : k === 1 ? '记一笔支出' : k === 2 ? '记一笔收入' : '记一笔转账';
-  $('#picker').classList.remove('on');
+  closePicker();
 }
 
 function subsOfRecord(cat, kind){
@@ -3355,7 +3430,8 @@ function openPicker(kind, ACCS){
       ${opts.map(o => `<button data-v="${esc(o)}" class="${esc(o) === cur ? 'on' : ''}">${isCat && o !== '不选' ? `<span class="dot" style="background:${colorOf(o)}"></span>` : ''}${esc(o)}</button>`).join('')}
     </div>`;
   p.classList.add('on');
-  p.querySelector('#pkClose').onclick = () => p.classList.remove('on');
+  navOpen(() => closePicker(true), 'picker');
+  p.querySelector('#pkClose').onclick = () => closePicker();
   p.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
     if (isCat) {
       A.cat = b.dataset.v;
@@ -3375,11 +3451,23 @@ function openPicker(kind, ACCS){
       A.acc = b.dataset.v === '不选' ? '' : b.dataset.v;
       $('#vAcc').textContent = A.acc || '不选';
     }
-    p.classList.remove('on');
+    closePicker();
   });
 }
 
-function closeSheet(){
+function closePicker(fromNav){
+  const p = document.querySelector('#picker');
+  if (!p || !p.classList.contains('on')) return;
+  if (!fromNav) { navClose(); return; }
+  p.classList.remove('on');
+}
+
+function closeSheet(fromNav){
+  if (!fromNav) {
+    if (!$('#sheet').classList.contains('on')) return;
+    navClose();
+    return;
+  }
   $('#mask').classList.remove('on');
   $('#sheet').classList.remove('on');
   $('#mask').style.zIndex = '';
@@ -3426,7 +3514,8 @@ function openDetail(key){
     </div>
   `;
   $('#detail').classList.add('on');
-  $('#dBack').onclick = closeDetail;
+  $('#dBack').onclick = () => closeDetail();
+  navOpen(() => closeDetail(true), 'detail');
   if (isLocal || rid) {
     $('#dEdit').onclick = () => {
       closeDetail();
@@ -3452,7 +3541,12 @@ function openDetail(key){
     };
   }
 }
-function closeDetail(){
+function closeDetail(fromNav){
+  if (!fromNav) {
+    if (!$('#detail').classList.contains('on')) return;
+    navClose();
+    return;
+  }
   $('#detail').classList.remove('on');
 }
 
@@ -3561,12 +3655,17 @@ document.addEventListener('click', e => {
   if (rk) { openDetail(Number(rk.dataset.k)); return; }
 });
 $('.tabbar').addEventListener('click', e => {
-  const b = e.target.closest('button[data-v]'); if (b) switchView(b.dataset.v);
+  const b = e.target.closest('button[data-v]'); if (!b) return;
+  navClear();
+  switchView(b.dataset.v);
 });
 $('#fabAdd').onclick = () => { if (S.view === 'subs') openSubEdit(-1); else openSheet(); };
 $('#monthChip').onclick = () => { if (S.view === 'list') return; switchView('list'); };
-$('#setBtn').onclick = () => switchView('settings');
-$('#setBack').onclick = () => switchView('home');
+$('#setBtn').onclick = () => { switchView('settings'); navOpen(() => switchView('home'), 'settings'); };
+$('#setBack').onclick = () => {
+  if (S.view !== 'settings') return;
+  if (!navClose()) switchView('home');
+};
 
 /* 初始视图：支持 #list / #subs / #insight / #add 直达，便于截图 */
 const hash = (location.hash || '').replace('#', '');
