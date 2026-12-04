@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-04T13:22:28Z">
+<meta name="xz-build" content="2026-12-04T13:31:39Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -3163,6 +3163,7 @@ function renderSubDetail(i){
   });
 }
 function openSubDetail(i){
+  if (!XZ.subs[i]) return;
   pushDetail(() => renderSubDetail(i));
   navOpen(() => detailBack(), 'detail');
 }
@@ -3275,10 +3276,10 @@ function detailBack(){
 }
 /* 左缘向右滑动 = 返回（34px 内起手，横移 45px 且纵向偏移 < 55px） */
 (function(){
-  let sx = 0, sy = 0, armed = false, done = false;
+  let sx = 0, sy = 0, armed = false, done = false, horiz = false;
   const EDGE = 34, NEED = 45, SLOP = 55;
   document.addEventListener('touchstart', e => {
-    armed = false; done = false;
+    armed = false; done = false; horiz = false;
     if (e.touches.length !== 1) return;
     const t = e.touches[0];
     if (t.clientX > EDGE) return;
@@ -3287,11 +3288,17 @@ function detailBack(){
   document.addEventListener('touchmove', e => {
     if (!armed || done || e.touches.length !== 1) return;
     const t = e.touches[0];
-    if (Math.abs(t.clientY - sy) > SLOP) { armed = false; return; }
-    if (t.clientX - sx >= NEED) { armed = false; done = true; navClose(); }
-  }, { passive: true });
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (!horiz) {
+      if (Math.abs(dy) > SLOP) { armed = false; return; }
+      if (dx > 10 && Math.abs(dy) < Math.abs(dx)) horiz = true; else return;
+    }
+    // 认成"侧滑返回"后拦掉默认行为，避免被页面滚动或容器手势抢走
+    if (e.cancelable) e.preventDefault();
+    if (dx >= NEED) { armed = false; done = true; navClose(); }
+  }, { passive: false });
   document.addEventListener('touchend', () => { armed = false; }, { passive: true });
-  document.addEventListener('touchcancel', () => { armed = false; done = false; }, { passive: true });
+  document.addEventListener('touchcancel', () => { armed = false; done = false; horiz = false; }, { passive: true });
 })();
 
 function openSheet(pre){
@@ -3565,6 +3572,8 @@ function renderRecordDetail(key){
   }
 }
 function openDetail(key){
+  const ALL = allRecords();
+  if (!ALL[key]) return;
   pushDetail(() => renderRecordDetail(key));
   navOpen(() => detailBack(), 'detail');
 }
