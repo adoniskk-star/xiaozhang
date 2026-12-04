@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-04T13:09:40Z">
+<meta name="xz-build" content="2026-12-04T13:22:28Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -258,13 +258,13 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
 .detail.on{transform:translateY(0)}
 .dtop{position:relative;display:flex;align-items:center;justify-content:center;height:54px;
   padding-top:calc(env(safe-area-inset-top) + 6px);flex:0 0 auto}
-.dback{position:absolute;left:14px;width:36px;height:36px;border-radius:50%;background:#fff;
-  border:1px solid var(--hair);color:var(--ink);font-size:15px;line-height:1;cursor:pointer}
+.dback{position:absolute;left:12px;width:40px;height:40px;border-radius:50%;background:#fff;
+  border:1px solid var(--hair);color:var(--ink);font-size:18px;line-height:1;cursor:pointer}
 .dedit{position:absolute;right:14px;height:32px;padding:0 13px;border-radius:16px;background:var(--card);
   border:1px solid var(--hair2);color:var(--accent-ink);font:inherit;font-size:12.5px;cursor:pointer}
 .dedit:active{background:var(--raised)}
 .dtitle{font-size:15px;font-weight:500}
-.dbody{flex:1;overflow-y:auto;padding:6px 18px calc(24px + env(safe-area-inset-bottom))}
+.dbody{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px 18px calc(24px + env(safe-area-inset-bottom))}
 .dtile{width:62px;height:62px;border-radius:18px;margin:22px auto 0;display:flex;align-items:center;justify-content:center}
 .dtile .ch{font-family:"Times New Roman","Songti SC",serif;font-size:30px;line-height:1}
 .damt{display:flex;align-items:baseline;justify-content:center;gap:1px;margin-top:16px}
@@ -1678,7 +1678,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.37';
+  const APP_VER = '1.0.38';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2956,7 +2956,7 @@ async function saveSubInline(i, fields, scrollTop){
   }
 }
 
-function openSubDetail(i){
+function renderSubDetail(i){
   const s = XZ.subs[i];
   if (!s) return;
   const buy = s.cy === 'buyout';
@@ -3065,9 +3065,7 @@ function openSubDetail(i){
       <div class="dnote">改完自动保存到云端订阅补丁，刷新后仍保留；桌面端下次同步会合并这份补丁。</div>
     </div>
   `;
-  $('#detail').classList.add('on');
   $('#dBack').onclick = () => closeDetail();
-  navOpen(() => closeDetail(true), 'detail');
   const detailTop = () => { const b = $('#detail .dbody'); return b ? b.scrollTop : 0; };
   const onChange = (id, fn) => {
     const el = $('#' + id);
@@ -3164,6 +3162,10 @@ function openSubDetail(i){
     el.onclick = () => openDetail(Number(el.dataset.ri));
   });
 }
+function openSubDetail(i){
+  pushDetail(() => renderSubDetail(i));
+  navOpen(() => detailBack(), 'detail');
+}
 
 /* ========== 交互 ========== */
 function switchView(v){
@@ -3208,25 +3210,24 @@ function dayLabel(d){
 }
 
 /* ===== 返回栈：让系统返回键、左缘侧滑都能逐层退出 ===== */
-const NAV = { stack: [], ignore: false, pend: 0 };
+const NAV = { stack: [], ignore: 0, pend: 0, seq: 0 };
 function navOpen(close, key){
-  if (key && NAV.stack.some(x => x.key === key)) return;
+  // 每一层独立占一条历史记录，同 key 也照push（同层重开不算）
+  NAV.stack.push({ close, key: key || '', id: ++NAV.seq });
   if (NAV.pend > 0) {
     // 同一轮里先关一层再开一层：沿用历史条目，不新增
     NAV.pend--;
-    NAV.stack.push({ close, key: key || '' });
-    try { history.replaceState({ xz: NAV.stack.length }, ''); } catch (e) {}
+    try { history.replaceState({ xz: NAV.seq }, ''); } catch (e) {}
     return;
   }
-  NAV.stack.push({ close, key: key || '' });
-  try { history.pushState({ xz: NAV.stack.length }, ''); } catch (e) {}
+  try { history.pushState({ xz: NAV.seq }, ''); } catch (e) {}
 }
 function navFlush(){
   if (!NAV.pend) return;
   const n = NAV.pend;
   NAV.pend = 0;
-  NAV.ignore = true;
-  try { history.go(-n); } catch (e) { NAV.ignore = false; }
+  NAV.ignore++;
+  try { history.go(-n); } catch (e) { NAV.ignore = Math.max(0, NAV.ignore - 1); }
 }
 function navClose(){
   if (!NAV.stack.length) return false;
@@ -3238,35 +3239,59 @@ function navClose(){
 }
 function navClear(){
   if (!NAV.stack.length) return;
-  while (NAV.stack.length) { const t = NAV.stack.pop(); try { t.close(); } catch (e) {} }
-  NAV.pend = 1;
-  setTimeout(navFlush, 0);
+  const n = NAV.stack.length;
+  const closers = NAV.stack.splice(0, n).reverse();
+  closers.forEach(t => { try { t.close(); } catch (e) {} });
+  NAV.pend = 0;
+  NAV.ignore++;
+  try { history.go(-n); } catch (e) { NAV.ignore = Math.max(0, NAV.ignore - 1); }
 }
 window.addEventListener('popstate', () => {
-  if (NAV.ignore) { NAV.ignore = false; return; }
+  if (NAV.ignore > 0) { NAV.ignore--; return; }
   const top = NAV.stack.pop();
   if (top) { try { top.close(); } catch (e) {} }
 });
-/* 左缘向右滑动 = 返回（宽 26px 内起手，滑动超过 60px） */
+/* 详情层栈：点扣款记录／分类下钻再进详情，返回逐层回退到上一层详情 */
+const DSTACK = [];
+function pushDetail(draw){
+  const el = $('#detail');
+  const on = el.classList.contains('on');
+  const body = () => document.querySelector('#detail .dbody');
+  if (on) { const p = DSTACK[DSTACK.length - 1]; if (p) p.top = body() ? body().scrollTop : 0; }
+  else DSTACK.length = 0;
+  DSTACK.push({ draw, top: 0 });
+  draw();
+  el.classList.add('on');
+  const b = body(); if (b) b.scrollTop = 0;
+}
+function detailBack(){
+  const el = $('#detail');
+  if (DSTACK.length) DSTACK.pop();
+  const p = DSTACK[DSTACK.length - 1];
+  if (!p) { el.classList.remove('on'); return; }
+  p.draw();
+  el.classList.add('on');
+  const b = document.querySelector('#detail .dbody'); if (b) b.scrollTop = p.top || 0;
+}
+/* 左缘向右滑动 = 返回（34px 内起手，横移 45px 且纵向偏移 < 55px） */
 (function(){
-  let sx = 0, sy = 0, armed = false;
-  const EDGE = 26, NEED = 60;
+  let sx = 0, sy = 0, armed = false, done = false;
+  const EDGE = 34, NEED = 45, SLOP = 55;
   document.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) { armed = false; return; }
+    armed = false; done = false;
+    if (e.touches.length !== 1) return;
     const t = e.touches[0];
-    armed = t.clientX <= EDGE;
-    sx = t.clientX; sy = t.clientY;
+    if (t.clientX > EDGE) return;
+    armed = true; sx = t.clientX; sy = t.clientY;
   }, { passive: true });
   document.addEventListener('touchmove', e => {
-    if (!armed || e.touches.length !== 1) return;
+    if (!armed || done || e.touches.length !== 1) return;
     const t = e.touches[0];
-    if (t.clientX - sx > NEED && Math.abs(t.clientY - sy) < 60) {
-      armed = false;
-      if (!navClose()) return;
-    }
+    if (Math.abs(t.clientY - sy) > SLOP) { armed = false; return; }
+    if (t.clientX - sx >= NEED) { armed = false; done = true; navClose(); }
   }, { passive: true });
   document.addEventListener('touchend', () => { armed = false; }, { passive: true });
-  document.addEventListener('touchcancel', () => { armed = false; }, { passive: true });
+  document.addEventListener('touchcancel', () => { armed = false; done = false; }, { passive: true });
 })();
 
 function openSheet(pre){
@@ -3475,7 +3500,7 @@ function closeSheet(fromNav){
 }
 
 /* 流水详情 */
-function openDetail(key){
+function renderRecordDetail(key){
   const ALL = allRecords();
   const r = ALL[key];
   if (!r) return;
@@ -3513,12 +3538,10 @@ function openDetail(key){
         <div class="dnote">保存后会同步到云端，桌面端下次同步时更新。</div>` : `<div class="dnote">这条记录没有云端 id，先刷新页面再编辑。</div>`}
     </div>
   `;
-  $('#detail').classList.add('on');
   $('#dBack').onclick = () => closeDetail();
-  navOpen(() => closeDetail(true), 'detail');
   if (isLocal || rid) {
     $('#dEdit').onclick = () => {
-      closeDetail();
+      // 详情留在下面，编辑面板盖上来，返回/保存后回到详情
       if (isLocal) {
         const l = S.added[key];
         openSheet({ k: l.k, a: l.a, c: l.c, s: l.s, ns: l.ns, nb: l.nb, acc: l.acc, d: l.d, t: l.t, m: l.m, editIdx: key });
@@ -3541,13 +3564,26 @@ function openDetail(key){
     };
   }
 }
+function openDetail(key){
+  pushDetail(() => renderRecordDetail(key));
+  navOpen(() => detailBack(), 'detail');
+}
+function refreshDetail(){
+  const p = DSTACK[DSTACK.length - 1];
+  if (!p || !$('#detail').classList.contains('on')) return;
+  const b = document.querySelector('#detail .dbody');
+  const top = b ? b.scrollTop : 0;
+  p.draw();
+  const nb = document.querySelector('#detail .dbody');
+  if (nb) nb.scrollTop = top;
+}
 function closeDetail(fromNav){
   if (!fromNav) {
     if (!$('#detail').classList.contains('on')) return;
     navClose();
     return;
   }
-  $('#detail').classList.remove('on');
+  detailBack();
 }
 
 function saveRecord(){
@@ -3575,6 +3611,7 @@ function saveRecord(){
   closeSheet();
   toast((edit ? '已更新 · ¥' : '记下了 · ¥') + money(amt));
   renderAll();
+  refreshDetail();
 }
 
 function saveRemote(row){
@@ -3599,6 +3636,7 @@ function saveRemote(row){
       closeSheet();
       toast('已同步修改 · ¥' + money(row.a));
       renderAll();
+      refreshDetail();
     })
     .catch(e => {
       btn.disabled = false;
