@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-06T14:34:32Z">
+<meta name="xz-build" content="2026-12-06T17:11:01Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -82,6 +82,13 @@ html[data-theme="dark"] .app{background:transparent}
   backdrop-filter:saturate(1.25) blur(14px);-webkit-backdrop-filter:saturate(1.25) blur(14px);
   padding:calc(14px + env(safe-area-inset-top)) 20px 10px;
   display:flex;align-items:flex-end;justify-content:space-between;gap:10px;
+}
+/* 主屏运行时状态栏透明（black-translucent）：深色主题下页面底色直接透到状态栏，上下同色；
+   浅色主题下系统状态文字是白的，补一条深色衬底保证可读 */
+html[data-theme="light"] body::before{
+  content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);
+  background:linear-gradient(180deg,rgba(11,12,16,.92),rgba(11,12,16,.68));
+  z-index:31;pointer-events:none;
 }
 .head .l{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .head .t{font-size:20px;font-weight:500;letter-spacing:-.01em}
@@ -1678,7 +1685,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.38';
+  const APP_VER = '1.0.39';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
