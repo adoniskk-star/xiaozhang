@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-06T17:11:01Z">
+<meta name="xz-build" content="2026-12-08T20:40:54Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -738,6 +738,13 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     wr(KEY_LOG, a);
   }
 
+  // 导入脚本留下的 "None"/"null" 当空值处理，别在界面上显示出来
+  function cleanName(v) {
+    var s = (v === null || v === undefined) ? '' : String(v).trim();
+    if (s === 'None' || s === 'null' || s === 'undefined' || s === '-') return '';
+    return s;
+  }
+
   // 桌面端 data.json → 手机页格式
   function convert(d) {
     var rows = [];
@@ -753,7 +760,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
         r.category || '',
         r.sub || '',
         r.account || '',
-        r.merchant || '',
+        cleanName(r.merchant) || '',
         r.excluded ? 1 : 0,
         r.mobileId || '',
         r.noStats ? 1 : 0,
@@ -799,6 +806,111 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     if (!best) throw new Error('这个账号下没找到含 data.json 的 Gist，先在电脑端点一次「立即同步」');
     rememberRaw(best);
     return best.id;
+  }
+
+  // 取 Gist 里的小文件文本：元信息里带着就白拿，被截断才走 raw
+  async function gistFileText(f) {
+    if (!f) return '';
+    if (!f.truncated && typeof f.content === 'string') return f.content;
+    if (!f.raw_url) return '';
+    try {
+      var r = await fetch(f.raw_url, { cache: 'no-store' });
+      if (!r.ok) return '';
+      return await r.text();
+    } catch (e) { return ''; }
+  }
+
+  // 把桌面端/其他设备的增量套到整份账本上（按 updatedAt 谁新谁赢，重复套也安全）
+  // 注意：水位线只能由增量内容本身决定，绝不能用 Date.now()，否则每次拉取都"比缓存新"，页面会无限重载
+  async function mergeDesktopDeltas(data, meta) {
+    if (!data || typeof data !== 'object') return data;
+    var files = (meta && meta.files) || {};
+    var names = Object.keys(files).filter(function (n) { return /^delta-(?:[0-9a-f]+|mobile)\.json$/.test(n); });
+    if (!names.length) return data;
+    var ops = [];
+    for (var i = 0; i < names.length; i++) {
+      var t = await gistFileText(files[names[i]]);
+      try {
+        var j = (t && t.trim()) ? JSON.parse(t) : null;
+        if (j && Array.isArray(j.ops)) ops = ops.concat(j.ops);
+      } catch (e) {}
+    }
+    if (!ops.length) return data;
+    if (!Array.isArray(data.records)) data.records = [];
+    if (!Array.isArray(data.subs)) data.subs = [];
+    var byId = {}, subById = {};
+    data.records.forEach(function (r) { if (r && r.id) byId[r.id] = r; });
+    data.subs.forEach(function (s) { if (s && s.id) subById[s.id] = s; });
+    var mark = 0;
+    ops.forEach(function (op) {
+      if (!op || !op.k) return;
+      var stamp = Number(op.at) || Number(op.v && op.v.updatedAt) || 0;
+      if (op.k === 'r' && op.v && op.v.id) {
+        var cur = byId[op.v.id];
+        if (!cur) { data.records.push(op.v); byId[op.v.id] = op.v; }
+        else if ((Number(op.v.updatedAt) || 0) > (Number(cur.updatedAt) || 0)) {
+          for (var k in op.v) { if (Object.prototype.hasOwnProperty.call(op.v, k)) cur[k] = op.v[k]; }
+        }
+      } else if (op.k === 's' && op.v && op.v.id) {
+        var sc = subById[op.v.id];
+        if (!sc) { data.subs.push(op.v); subById[op.v.id] = op.v; }
+        else if ((Number(op.v.updatedAt) || 0) > (Number(sc.updatedAt) || 0)) {
+          for (var k2 in op.v) { if (Object.prototype.hasOwnProperty.call(op.v, k2)) sc[k2] = op.v[k2]; }
+        }
+      } else if (op.k === 'x') {
+        var at = Number(op.at) || 0;
+        if (op.n === 'budget' && at > (Number(data.budgetUpdatedAt) || 0)) {
+          data.budget = op.v || data.budget;
+          data.budgetUpdatedAt = at;
+        } else if (op.n === 'taxonomy' && at > (Number(data.taxonomy && data.taxonomy.updatedAt) || 0)) {
+          data.taxonomy = op.v || data.taxonomy;
+        } else if (op.n === 'accounts' && at > (Number(data.accountsUpdatedAt) || 0)) {
+          data.accounts = op.v || data.accounts;
+          data.accountsUpdatedAt = at;
+        }
+      }
+      if (stamp > mark) mark = stamp;
+    });
+    // 只有增量真的比整份账本新才推进 updatedAt，且推进到确定的时间点（重复拉取结果一致）
+    if (mark > (Number(data.updatedAt) || 0)) data.updatedAt = mark;
+    return data;
+  }
+
+  // 手机端改动也走增量：写 delta-mobile.json，桌面不用再下载整份 5MB
+  async function pushDeltaOps(ops) {
+    var c = cfg();
+    if (!c.token) throw new Error('还没填令牌');
+    if (!c.gist) { c.gist = await resolveGist(c.token); wr(KEY_CFG, c); }
+    var res = await fetch('https://api.github.com/gists/' + c.gist, {
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }
+    });
+    if (!res.ok) throw new Error('读取 Gist 失败 HTTP ' + res.status);
+    var meta = await res.json();
+    var old = [];
+    try {
+      var t = await gistFileText(meta.files && meta.files['delta-mobile.json']);
+      var j = (t && t.trim()) ? JSON.parse(t) : null;
+      if (j && Array.isArray(j.ops)) old = j.ops;
+    } catch (e) {}
+    var map = {};
+    function keyOf(op) { return op.k + ':' + ((op.v && (op.v.id || op.v.name)) || op.n || ''); }
+    old.concat(ops).forEach(function (op) {
+      if (!op || !op.k) return;
+      var k = keyOf(op);
+      var at = (op.k === 'x') ? (Number(op.at) || 0) : (Number(op.v && op.v.updatedAt) || 0);
+      var cur = map[k];
+      var curAt = cur ? ((cur.k === 'x') ? (Number(cur.at) || 0) : (Number(cur.v && cur.v.updatedAt) || 0)) : -1;
+      if (!cur || at >= curAt) map[k] = op;
+    });
+    var outOps = Object.keys(map).map(function (k) { return map[k]; });
+    // 别让手机这份增量无限长大，超过 300 条就只留最近 300 条（剩下的桌面压缩时已进快照）
+    if (outOps.length > 300) outOps = outOps.slice(-300);
+    var r2 = await fetch('https://api.github.com/gists/' + c.gist, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: { 'delta-mobile.json': { content: JSON.stringify({ v: 1, dev: 'mobile', ops: outOps, at: Date.now() }) } } })
+    });
+    if (!r2.ok) throw new Error('写入增量失败 HTTP ' + r2.status);
   }
 
   async function pullRaw() {
@@ -1059,107 +1171,8 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
   }
 
 
-  // 取 Gist 里的小文件文本：元信息里带着就白拿，被截断才走 raw
-  async function gistFileText(f) {
-    if (!f) return '';
-    if (!f.truncated && typeof f.content === 'string') return f.content;
-    if (!f.raw_url) return '';
-    try {
-      var r = await fetch(f.raw_url, { cache: 'no-store' });
-      if (!r.ok) return '';
-      return await r.text();
-    } catch (e) { return ''; }
-  }
-
-  // 把桌面端/其他设备的增量套到整份账本上（按 updatedAt 谁新谁赢，重复套也安全）
-  async function mergeDesktopDeltas(data, meta) {
-    if (!data || typeof data !== 'object') return data;
-    var files = (meta && meta.files) || {};
-    var names = Object.keys(files).filter(function (n) { return /^delta-(?:[0-9a-f]+|mobile)\.json$/.test(n); });
-    if (!names.length) return data;
-    var ops = [];
-    for (var i = 0; i < names.length; i++) {
-      var t = await gistFileText(files[names[i]]);
-      try {
-        var j = (t && t.trim()) ? JSON.parse(t) : null;
-        if (j && Array.isArray(j.ops)) ops = ops.concat(j.ops);
-      } catch (e) {}
-    }
-    if (!ops.length) return data;
-    if (!Array.isArray(data.records)) data.records = [];
-    if (!Array.isArray(data.subs)) data.subs = [];
-    var byId = {}, subById = {};
-    data.records.forEach(function (r) { if (r && r.id) byId[r.id] = r; });
-    data.subs.forEach(function (s) { if (s && s.id) subById[s.id] = s; });
-    ops.forEach(function (op) {
-      if (!op || !op.k) return;
-      if (op.k === 'r' && op.v && op.v.id) {
-        var cur = byId[op.v.id];
-        if (!cur) { data.records.push(op.v); byId[op.v.id] = op.v; }
-        else if ((Number(op.v.updatedAt) || 0) > (Number(cur.updatedAt) || 0)) {
-          for (var k in op.v) { if (Object.prototype.hasOwnProperty.call(op.v, k)) cur[k] = op.v[k]; }
-        }
-      } else if (op.k === 's' && op.v && op.v.id) {
-        var sc = subById[op.v.id];
-        if (!sc) { data.subs.push(op.v); subById[op.v.id] = op.v; }
-        else if ((Number(op.v.updatedAt) || 0) > (Number(sc.updatedAt) || 0)) {
-          for (var k2 in op.v) { if (Object.prototype.hasOwnProperty.call(op.v, k2)) sc[k2] = op.v[k2]; }
-        }
-      } else if (op.k === 'x') {
-        var at = Number(op.at) || 0;
-        if (op.n === 'budget' && at > (Number(data.budgetUpdatedAt) || 0)) {
-          data.budget = op.v || data.budget;
-          data.budgetUpdatedAt = at;
-        } else if (op.n === 'taxonomy' && at > (Number(data.taxonomy && data.taxonomy.updatedAt) || 0)) {
-          data.taxonomy = op.v || data.taxonomy;
-        } else if (op.n === 'accounts' && at > (Number(data.accountsUpdatedAt) || 0)) {
-          data.accounts = op.v || data.accounts;
-          data.accountsUpdatedAt = at;
-        }
-      }
-    });
-    if (ops.some(function (o) { return o && o.k === 'r'; })) data.updatedAt = Date.now();
-    return data;
-  }
-
-  // 手机端改动也走增量：写 delta-mobile.json，桌面不用再下载整份 5MB
-  async function pushDeltaOps(ops) {
+  async function readFullData() {
     var c = cfg();
-    if (!c.token) throw new Error('还没填令牌');
-    if (!c.gist) { c.gist = await resolveGist(c.token); wr(KEY_CFG, c); }
-    var res = await fetch('https://api.github.com/gists/' + c.gist, {
-      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json' }
-    });
-    if (!res.ok) throw new Error('读取 Gist 失败 HTTP ' + res.status);
-    var meta = await res.json();
-    var old = [];
-    try {
-      var t = await gistFileText(meta.files && meta.files['delta-mobile.json']);
-      var j = (t && t.trim()) ? JSON.parse(t) : null;
-      if (j && Array.isArray(j.ops)) old = j.ops;
-    } catch (e) {}
-    var map = {};
-    function keyOf(op) { return op.k + ':' + ((op.v && (op.v.id || op.v.name)) || op.n || ''); }
-    old.concat(ops).forEach(function (op) {
-      if (!op || !op.k) return;
-      var k = keyOf(op);
-      var at = (op.k === 'x') ? (Number(op.at) || 0) : (Number(op.v && op.v.updatedAt) || 0);
-      var cur = map[k];
-      var curAt = cur ? ((cur.k === 'x') ? (Number(cur.at) || 0) : (Number(cur.v && cur.v.updatedAt) || 0)) : -1;
-      if (!cur || at >= curAt) map[k] = op;
-    });
-    var outOps = Object.keys(map).map(function (k) { return map[k]; });
-    // 别让手机这份增量无限长大，超过 300 条就只留最近 300 条（剩下的桌面压缩时已进快照）
-    if (outOps.length > 300) outOps = outOps.slice(-300);
-    var r2 = await fetch('https://api.github.com/gists/' + c.gist, {
-      method: 'PATCH',
-      headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ files: { 'delta-mobile.json': { content: JSON.stringify({ v: 1, dev: 'mobile', ops: outOps, at: Date.now() }) } } })
-    });
-    if (!r2.ok) throw new Error('写入增量失败 HTTP ' + r2.status);
-  }
-
-  async function readFullData() {    var c = cfg();
     if (!c.token) throw new Error('还没填令牌');
     var id = c.gist;
     if (!id) {
@@ -1246,15 +1259,15 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     if (!f) throw new Error('这个 Gist 里没有 data.json');
     var txt = (!f.truncated && f.content) ? f.content : await gistFileText(f);
     if (!txt) throw new Error('云端返回空内容');
-    var data = JSON.parse(txt);
+    var data;
+    try { data = JSON.parse(txt); } catch (e) { throw new Error('云端账本损坏，已停止保存'); }
     return await mergeDesktopDeltas(data, meta);
   }
 
   // 手机改桌面同步过来的记录：写成增量，桌面同步时直接套用，不用再下载整份账本
   async function saveEdit(recId, fields) {
     if (!recId) throw new Error('这条记录没有桌面 id，先刷新页面再试');
-    var data;
-    try { data = await readDataMerged(); } catch (e) { throw new Error('云端账本读不到：' + errMsg(e)); }
+    var data = await readDataMerged();
     var rec = (data.records || []).find(function (x) { return x && x.id === recId; });
     if (!rec) throw new Error('云端账本里找不到这条记录');
     var safe = {};
@@ -1263,7 +1276,7 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     });
     Object.assign(rec, safe);
     rec.updatedAt = Date.now();
-    await pushDeltaOps([{ k: 'r', v: rec }]);
+    await pushDeltaOps([{ k: 'r', v: rec, at: rec.updatedAt }]);
     try { localStorage.removeItem(KEY_CACHE); } catch (e) {}
     return { ok: true, updatedAt: rec.updatedAt };
   }
@@ -1467,6 +1480,17 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     };
   }
 
+  // 远端有新东西才整页重载；5 秒内已经重载过就不再重载，防止任何意外把页面顶成刷新循环
+  function safeReload(p) {
+    if (!saveCache(p)) return false;
+    var last = 0;
+    try { last = Number(sessionStorage.getItem('xz.rl') || 0); } catch (e) {}
+    if (last && Date.now() - last < 5000) return false;
+    try { sessionStorage.setItem('xz.rl', String(Date.now())); } catch (e) {}
+    location.reload();
+    return true;
+  }
+
   function boot() {
     var c = cfg();
     var hasCache = !!(cached && cached.v === CACHE_VER && cached.payload && cached.payload.records && cached.payload.records.length && cached.payload.records[0].length >= 13);
@@ -1496,17 +1520,13 @@ html[data-theme="dark"] .acct-addrow button{color:var(--on-accent)}
     // 有缓存：直接用，后台静默刷新（远端更新了才重载一次）
     if (c.token) {
       pull().then(function (p) {
-        if ((p.updatedAt || 0) > (window.XZ.updatedAt || 0)) {
-          if (saveCache(p)) location.reload();
-        }
+        if ((p.updatedAt || 0) > (window.XZ.updatedAt || 0)) safeReload(p);
       }).catch(function () {});
     }
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && cfg().token) {
         pull().then(function (p) {
-          if ((p.updatedAt || 0) > (window.XZ.updatedAt || 0)) {
-            if (saveCache(p)) location.reload();
-          }
+          if ((p.updatedAt || 0) > (window.XZ.updatedAt || 0)) safeReload(p);
         }).catch(function () {});
       }
     });
@@ -1802,7 +1822,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.39';
+  const APP_VER = '1.0.40';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
