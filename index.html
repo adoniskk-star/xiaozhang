@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-10T09:54:14Z">
+<meta name="xz-build" content="2026-12-10T11:07:42Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -200,6 +200,9 @@ main{flex:1;padding:4px 16px calc(114px + env(safe-area-inset-bottom))}
 .mini .li .a{font-variant-numeric:tabular-nums;color:var(--ink)}
 .sub-card[data-sub]{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .sub-card[data-sub]:active{opacity:.7}
+.mini .li[data-subcat]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mini .li[data-subcat]:active{background:var(--raised);margin:0 -16px;padding-left:16px;padding-right:16px}
+.mini .li[data-subcat] .chev{font-style:normal;color:var(--muted);font-size:12px}
 .allcats{padding:10px 4px 0;text-align:center}
 .allcats button{border:1px solid var(--hair2);background:#fff;border-radius:12px;padding:9px 14px;font:inherit;font-size:12.5px;color:var(--sub);cursor:pointer}
 .allcats button:active{background:var(--raised)}
@@ -1831,7 +1834,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.42';
+  const APP_VER = '1.0.43';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2924,8 +2927,8 @@ function drillBack(fromNav){
   renderMeta();
 }
 
-function drillCat(cat, recs){
-  return recs.filter(r => r[2] === 1 && statsOk(r) && (r[4] || '其他') === cat);
+function drillCat(cat, recs, sub){
+  return recs.filter(r => r[2] === 1 && statsOk(r) && (r[4] || '其他') === cat && (!sub || (r[5] || '未分类') === sub));
 }
 
 function renderDrill(){
@@ -2939,19 +2942,19 @@ function renderDrill(){
   let hero, trio, body = '';
 
   if (d.kind === 'cat') {
-    const own = drillCat(d.cat, recs);
+    const own = drillCat(d.cat, recs, d.sub);
     const amt = own.reduce((a, r) => a + r[3], 0);
     const cnt = own.length;
     S._drillLabel = esc(d.label) + ' · ' + cnt + ' 笔';
     const usedDays = new Set(own.map(r => r[0])).size || 1;
     const perDay = amt / (days > 31 ? Math.max(1, Math.round(days / 30)) : usedDays);
     const share = totalExp ? amt / totalExp * 100 : 0;
-    const prev = (d.pf && d.pt) ? drillCat(d.cat, recsBetween(d.pf, d.pt)).reduce((a, r) => a + r[3], 0) : null;
+    const prev = (d.pf && d.pt) ? drillCat(d.cat, recsBetween(d.pf, d.pt), d.sub).reduce((a, r) => a + r[3], 0) : null;
     const diff = prev === null ? 0 : amt - prev;
     const color = colorOf(d.cat);
 
     hero = `<div class="card drill-hero">
-      <div class="k"><span class="catdot" style="background:${color}"></span>${esc(d.cat)} · ${esc(d.label)}</div>
+      <div class="k"><span class="catdot" style="background:${color}"></span>${esc(d.cat)}${d.sub ? ' › ' + esc(d.sub) : ''} · ${esc(d.label)}</div>
       <div class="v">¥${money(amt)}<small>${cnt} 笔</small></div>
       <div class="cmp">占本期支出 <b>${share ? share.toFixed(0) : 0}%</b>${prev === null ? '' : prev ? ` · 较上期 <span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}¥${money(Math.abs(diff))}</span>` : ' · 上期此项没有支出'}</div>
     </div>`;
@@ -2969,20 +2972,14 @@ function renderDrill(){
     own.forEach(r => { const k = r[5] || '未分类'; bySub.set(k, (bySub.get(k) || 0) + r[3]); });
     const subList = [...bySub.entries()].sort((a, b) => b[1] - a[1]);
 
-    const byMer = new Map();
-    own.forEach(r => { const k = r[7] || '未填商户'; const o = byMer.get(k) || { a: 0, n: 0 }; o.a += r[3]; o.n++; byMer.set(k, o); });
-    const merList = [...byMer.entries()].sort((a, b) => b[1].a - a[1].a).slice(0, 5);
-
     body = `
       <div class="sec-head"><h3>${days > 31 ? '月度走势' : '每日走势'}</h3><span class="more">${esc(d.label)}</span></div>
       <div class="card chartcard">
         ${chartSVG(buckets)}
         <div class="xls" style="grid-template-columns:repeat(${buckets.length},1fr)">${xl.map(v => `<span>${v}</span>`).join('')}</div>
       </div>
-      ${subList.length > 1 ? `<div class="sec-head"><h3>二级分类</h3><span class="more">${subList.length} 项</span></div>
-        <div class="card mini">${subList.map(([n, v]) => `<div class="li"><span class="n">${esc(n)}</span><span class="a">¥${money(v)}</span></div>`).join('')}</div>` : ''}
-      ${merList.length ? `<div class="sec-head"><h3>花得最多的商户</h3><span class="more">前 ${merList.length}</span></div>
-        <div class="card mini">${merList.map(([n, o]) => `<div class="li"><span class="n">${esc(n)}</span><span class="c">${o.n} 笔</span><span class="a">¥${money(o.a)}</span></div>`).join('')}</div>` : ''}
+      ${(!d.sub && subList.length > 1) ? `<div class="sec-head"><h3>二级分类</h3><span class="more">${subList.length} 项 · 点一项看明细</span></div>
+        <div class="card mini">${subList.map(([n, v]) => `<div class="li" data-subcat="${esc(n)}" data-cat="${esc(d.cat)}" data-from="${d.from}" data-to="${d.to}" data-label="${esc(d.label)}" data-pf="${d.pf || ''}" data-pt="${d.pt || ''}"><span class="n">${esc(n)}</span><span class="a">¥${money(v)}</span><i class="chev">›</i></div>`).join('')}</div>` : ''}
       <div class="sec-head"><h3>明细流水</h3><span class="more">${cnt} 笔 · 点行看详情</span></div>
       <div class="card rows">${own.map(r => rowHTML(r, ALL.indexOf(r))).join('') || '<div class="empty">这段时间没有这笔支出</div>'}</div>
     `;
@@ -2995,7 +2992,7 @@ function renderDrill(){
     hero = `<div class="card drill-hero">
       <div class="k">${esc(d.label)} · 支出分类</div>
       <div class="v">¥${money(totalExp)}<small>${cats2.length} 类 · ${recs.filter(r => r[2] === 1 && statsOk(r)).length} 笔</small></div>
-      <div class="cmp">点任一分类看它的走势、商户和明细</div>
+      <div class="cmp">点任一分类看它的走势和明细</div>
     </div>`;
     trio = '';
     body = `<div class="sec-head"><h3>${esc(d.label)}分类</h3><span class="more">按金额排序</span></div>
@@ -3848,6 +3845,12 @@ document.addEventListener('click', e => {
   if (kk) { S.iKind = kk.dataset.k; renderAll(); return; }
   const ym = e.target.closest('.mrow[data-m]');
   if (ym) { S.month = ym.dataset.m; renderAll(); switchView('list'); return; }
+  const sl = e.target.closest('.li[data-subcat]');
+  if (sl) {
+    drillOpen({ kind: 'cat', cat: sl.dataset.cat, sub: sl.dataset.subcat, from: sl.dataset.from, to: sl.dataset.to,
+      label: sl.dataset.label || '', pf: sl.dataset.pf || null, pt: sl.dataset.pt || null, back: 'insight' });
+    return;
+  }
   const ct = e.target.closest('.cat[data-cat]');
   if (ct) {
     drillOpen({ kind: 'cat', cat: ct.dataset.cat, from: ct.dataset.from, to: ct.dataset.to,
