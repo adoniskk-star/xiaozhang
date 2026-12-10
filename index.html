@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" id="themeColor" content="#f7f4ee">
-<meta name="xz-build" content="2026-12-08T20:40:54Z">
+<meta name="xz-build" content="2026-12-10T09:54:14Z">
 <meta name="apple-mobile-web-app-title" content="小账">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
@@ -1742,6 +1742,15 @@ function monthRecs(m){
 function statsOk(r){ return !r[8] && !r[10]; }
 function budgetOk(r){ return !r[8] && !r[10] && !r[11]; }
 function sum(rows, type){ return rows.filter(r => r[2] === type && statsOk(r)).reduce((a, r) => a + r[3], 0); }
+/* 资金流入：公积金提取 / 拆借还入 / 朋友转账 / 往来垫付 —— 不是收入，单列 */
+const FLOW_IN = new Set(['公积金', '拆借', '朋友转账', '往来垫付']);
+function flowInName(r){
+  if (r[2] !== 2 || !statsOk(r)) return '';
+  const s = String(r[5] || '').trim(), c = String(r[4] || '').trim();
+  return FLOW_IN.has(s) ? s : (FLOW_IN.has(c) ? c : '');
+}
+function sumInc(rows){ return rows.filter(r => r[2] === 2 && statsOk(r) && !flowInName(r)).reduce((a, r) => a + r[3], 0); }
+function sumFlow(rows){ return rows.filter(r => flowInName(r)).reduce((a, r) => a + r[3], 0); }
 function sumBudget(rows){ return rows.filter(r => r[2] === 1 && budgetOk(r)).reduce((a, r) => a + r[3], 0); }
 
 /* ========== 渲染 ========== */
@@ -1822,7 +1831,7 @@ function renderSettings(){
   const upd = Number(XZ.updatedAt) || 0;
   const gist = c.gist ? (c.gist.length > 14 ? c.gist.slice(0,8) + '…' + c.gist.slice(-4) : c.gist) : '未识别';
   const buildRaw = (document.querySelector('meta[name="xz-build"]') || {}).content || '';
-  const APP_VER = '1.0.40';
+  const APP_VER = '1.0.42';
   let buildLabel = '本地预览';
   if (/^\d{4}-\d\d-\d\dT/.test(buildRaw)) {
     const d = new Date(buildRaw), p = n => String(n).padStart(2, '0');
@@ -2384,7 +2393,7 @@ const SIGN = { CNY:'¥', HKD:'HK$', USD:'$', JPY:'JP¥', EUR:'€' };
 function renderHome(){
   const m = S.month;
   const recs = monthRecs(m);
-  const exp = sum(recs, 1), inc = sum(recs, 2);
+  const exp = sum(recs, 1), inc = sumInc(recs);
   const net = inc - exp;
   const bud = XZ.budget || { total: 0, byCategory: {} };
   const hasBudget = (bud.total || 0) > 0;
@@ -2422,7 +2431,7 @@ function renderHome(){
     </div>
 
     <div class="pair">
-      <div class="card cell"><div class="k">本月收入</div><div class="v" style="color:var(--inc)">¥${money(inc)}</div><div class="s">共 ${recs.filter(r=>r[2]===2 && statsOk(r)).length} 笔</div></div>
+      <div class="card cell"><div class="k">本月收入</div><div class="v" style="color:var(--inc)">¥${money(inc)}</div><div class="s">共 ${recs.filter(r=>r[2]===2 && statsOk(r) && !flowInName(r)).length} 笔${(()=>{const f=sumFlow(recs);return f?' · 另有 ¥'+money(f)+' 资金流入未计':''})()}</div></div>
       <div class="card cell"><div class="k">本月结余</div><div class="v" style="color:${net>=0?'var(--inc)':'var(--exp)'}">¥${money(net)}</div><div class="s">${net>=0?'收大于支':'支大于收'}</div></div>
     </div>
 
@@ -2619,7 +2628,9 @@ function spanDays(a, b){
   return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000) + 1;
 }
 function recsBetween(a, b){ return allRecords().filter(r => r[0] >= a && r[0] <= b); }
-function sumR(rows, t){ return rows.filter(r => r[2] === t && statsOk(r)).reduce((x, r) => x + r[3], 0); }
+function sumR(rows, t){
+  return rows.filter(r => r[2] === t && statsOk(r) && !(t === 2 && flowInName(r))).reduce((x, r) => x + r[3], 0);
+}
 function fmtMD(d){ return Number(d.slice(5,7)) + '/' + Number(d.slice(8,10)); }
 
 function insightPeriod(){
@@ -2682,7 +2693,8 @@ function fillBuckets(list, recs, monthly){
     const b = map.get(monthly ? r[0].slice(0,7) : r[0]);
     if (!b) return;
     if (r[2] === 1 && statsOk(r)) b.exp += r[3];
-    if (r[2] === 2 && statsOk(r)) b.inc += r[3];
+    // 资金流入（公积金/拆借/朋友转账/往来垫付）不算收入，柱子和期卡要同一口径
+    if (r[2] === 2 && statsOk(r) && !flowInName(r)) b.inc += r[3];
     b.cnt++;
   });
   return list;
@@ -2700,20 +2712,21 @@ function statCard(label, range, from, to){
 }
 function periodCardsHTML(scope){
   const t = today(), tm = thisMonth(), curY = Number(t.slice(0, 4));
-  const cardMonth = scope === 'year' ? tm : (S.month || tm);
-  const cardYear = scope === 'year' ? (S.year || curY) : Number(cardMonth.slice(0, 4));
+  // 四张期卡统一锚在「现在」（今天/本周/本月/今年），不跟随所选期间
+  const cardMonth = tm;
+  const cardYear = curY;
   const mFrom = cardMonth + '-01';
-  const mTo = cardMonth + '-' + pad(daysInMonth(cardMonth));
+  const mTo = cardMonth === tm ? t : cardMonth + '-' + pad(daysInMonth(cardMonth));
   const yFrom = cardYear + '-01-01';
-  const yTo = cardYear + '-12-31';
+  const yTo = cardYear + '-' + t.slice(5);
   const wd = new Date(t + 'T00:00:00');
   const wf = shiftDate(t, -((wd.getDay() + 6) % 7));
   const we = shiftDate(wf, 6);
   return `<div class="periods">
     ${statCard('今天', fmtMD(t), t, t)}
     ${statCard('本周', fmtMD(wf) + '–' + fmtMD(we), wf, we)}
-    ${statCard(cardMonth === tm ? '本月' : Number(cardMonth.slice(5, 7)) + '月', fmtMD(mFrom) + '–' + fmtMD(mTo), mFrom, mTo)}
-    ${statCard(cardYear === curY ? '今年' : cardYear + '年', cardYear + ' 年', yFrom, yTo)}
+    ${statCard('本月', fmtMD(mFrom) + '–' + fmtMD(mTo), mFrom, mTo)}
+    ${statCard('今年', cardYear + ' 年', yFrom, yTo)}
   </div>`;
 }
 
@@ -2732,6 +2745,9 @@ function renderInsight(){
   const diff = focusTotal - prevFocus;
   const pct = prevFocus ? diff / prevFocus * 100 : null;
   const usedDays = new Set(recs.filter(r => statsOk(r)).map(r => r[0])).size;
+  const flowTotal = sumFlow(recs);
+  const waitRows = recs.filter(r => r[2] === 1 && statsOk(r) && String(r[4] || '').trim() === '待归');
+  const waitV = waitRows.reduce((a, r) => a + r[3], 0);
 
   const monthly = P.kind === 'year' || (P.kind === 'range' && days > 31);
   const list = fillBuckets(makeBuckets(P.kind, P.from, P.to), recs, monthly);
@@ -2745,7 +2761,7 @@ function renderInsight(){
   const catTotal = [...byCat.values()].reduce((a, b) => a + b, 0);
   const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   const byInc = new Map();
-  recs.filter(r => r[2] === 2 && statsOk(r)).forEach(r => {
+  recs.filter(r => r[2] === 2 && statsOk(r) && !flowInName(r)).forEach(r => {
     const k = String(r[5] || '').trim() || (r[4] || '其他');
     byInc.set(k, (byInc.get(k) || 0) + r[3]);
   });
@@ -2816,6 +2832,11 @@ function renderInsight(){
       <div class="cmp">${P.cmp} <span class="${diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat'}">${prevFocus === 0 ? '暂无对比' : (diff === 0 ? '持平' : (diff > 0 ? '+' : '−') + '¥' + money(Math.abs(diff)) + (pct === null ? '' : '（' + (pct > 0 ? '+' : '') + pct.toFixed(0) + '%）'))}</span></div>
       <div class="cmp" style="color:var(--muted)">${P.kind === 'year' ? list.filter(b => b.cnt).length + ' 个月有记录' : usedDays + ' 天有记录'}${peak ? ' · 最高 ' + (monthly ? String(peak.lb).replace(/月$/, '') + ' 月' : fmtMD(peak.k)) + ' ¥' + money(peakVal) : ''}</div>
     </div>
+
+    ${(flowTotal || waitRows.length) ? `<div class="card" style="padding:10px 14px;font-size:12px;line-height:1.7;color:var(--muted)">
+      ${flowTotal ? `<div>另有资金流入 ¥${money(flowTotal)} 未计入收入（公积金提取 / 拆借 / 转账垫付）</div>` : ''}
+      ${waitRows.length ? `<div>待归 ${waitRows.length} 笔 ¥${money(waitV)} 已计入上面的数，但还没归类</div>` : ''}
+    </div>` : ''}
 
     <div class="trio">
       <div class="card cell"><div class="k">${P.kind === 'year' ? '年' : '期'}收入</div><div class="v" style="color:var(--inc)">¥${money(totalInc)}</div></div>
